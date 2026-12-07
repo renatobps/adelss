@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Rifa;
+use App\Models\Member;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -80,21 +81,25 @@ class RifaService
         return $resultado;
     }
 
-    public function adicionarNumeros(Rifa $rifa, int $quantidade): void
+    public function adicionarNumeros(Rifa $rifa, int $quantidade, ?int $vendedorId = null): void
     {
-        DB::transaction(function () use ($rifa, $quantidade) {
+        DB::transaction(function () use ($rifa, $quantidade, $vendedorId) {
             $locked = Rifa::whereKey($rifa->id)->lockForUpdate()->firstOrFail();
             if ($locked->status !== 'ativa') {
                 throw ValidationException::withMessages(['quantidade' => 'Somente rifas ativas podem receber novos números.']);
+            }
+            if ($vendedorId !== null && !$locked->membrosVendedores(false)
+                ->where('members.status', Member::STATUS_ATIVO)->whereKey($vendedorId)->lockForUpdate()->first(['members.id'])) {
+                throw ValidationException::withMessages(['vendedor_id' => 'Selecione um vendedor ativo habilitado para receber novas cartelas nesta rifa.']);
             }
             // Numeric max preserves the sequence even after it crosses 9999.
             $ultimo = (int) $locked->numeros()->max(DB::raw('CAST(numero AS UNSIGNED)'));
             if ($quantidade < 1 || $ultimo + $quantidade > 100000) {
                 throw ValidationException::withMessages(['quantidade' => 'Informe uma quantidade válida, respeitando o limite de 100.000 números por rifa.']);
             }
-            $this->gerarNumeros($locked, $ultimo + 1, $quantidade);
+            $this->gerarNumeros($locked, $ultimo + 1, $quantidade, $vendedorId);
             $locked->update(['quantidade_numeros' => $locked->numeros()->count()]);
-            if ($locked->temDistribuicaoAutomatica()) $this->distribuirCartelas($locked);
+            if ($vendedorId === null && $locked->temDistribuicaoAutomatica()) $this->distribuirCartelas($locked);
         });
     }
 
@@ -122,7 +127,7 @@ class RifaService
         });
     }
 
-    private function gerarNumeros(Rifa $rifa, int $inicio, int $quantidade): void
+    private function gerarNumeros(Rifa $rifa, int $inicio, int $quantidade, ?int $vendedorId = null): void
     {
         $padding = max(4, strlen((string) ($inicio + $quantidade - 1)));
         $indiceCartela = $rifa->cartelas()->count();
@@ -139,7 +144,7 @@ class RifaService
             foreach (array_chunk($numeros, 100) as $rows) DB::table('numeros_rifa')->insert($rows);
             $ids = $rifa->numeros()->where('id', '>', $ultimoId)->orderBy('id')->pluck('id');
             $ultimoId = (int) $ids->last();
-            $cartela = $rifa->cartelas()->create(['identificador' => 'Cartela '.(++$indiceCartela)]);
+            $cartela = $rifa->cartelas()->create(['identificador' => 'Cartela '.(++$indiceCartela), 'vendedor_id' => $vendedorId]);
             foreach ($ids->chunk(100) as $chunk) $cartela->numeros()->attach($chunk);
         }
     }

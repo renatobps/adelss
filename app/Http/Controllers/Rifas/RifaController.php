@@ -94,8 +94,11 @@ class RifaController extends Controller
         $resumo['arrecadacao_prevista'] = $resumo['total'] * (float) $rifa->valor_numero;
 
         $vendedores = $rifa->membrosVendedores()->get(['members.id', 'members.name']);
+        $vendedoresParaNovosNumeros = $request->user()->can('update', $rifa)
+            ? $rifa->membrosVendedores(false)->where('members.status', Member::STATUS_ATIVO)->get(['members.id', 'members.name'])
+            : collect();
 
-        return view('rifas.show', compact('rifa', 'numeros', 'resumo', 'vendedores'));
+        return view('rifas.show', compact('rifa', 'numeros', 'resumo', 'vendedores', 'vendedoresParaNovosNumeros'));
     }
 
     public function edit(Rifa $rifa): View
@@ -127,9 +130,17 @@ class RifaController extends Controller
     public function adicionarNumeros(Request $request, Rifa $rifa): RedirectResponse
     {
         $this->authorize('update', $rifa);
-        $dados = $request->validate(['quantidade' => ['required', 'integer', 'min:1', 'max:100000']]);
-        $this->rifaService->adicionarNumeros($rifa, (int) $dados['quantidade']);
-        return redirect()->route('rifas.cartelas.index', $rifa)->with('success', 'Novos números e cartelas adicionados. As cartelas anteriores foram preservadas.');
+        $dados = $request->validate([
+            'quantidade' => ['required', 'integer', 'min:1', 'max:100000'],
+            'vendedor_id' => ['nullable', 'integer'],
+        ]);
+        $vendedorId = isset($dados['vendedor_id']) ? (int) $dados['vendedor_id'] : null;
+        $this->rifaService->adicionarNumeros($rifa, (int) $dados['quantidade'], $vendedorId);
+
+        return redirect()->route('rifas.cartelas.index', $vendedorId !== null ? [$rifa, 'vendedor_id' => $vendedorId] : $rifa)
+            ->with('success', $vendedorId !== null
+                ? 'Novos números e cartelas atribuídos ao vendedor selecionado. As cartelas anteriores foram preservadas.'
+                : 'Novos números e cartelas adicionados. As cartelas anteriores foram preservadas.');
     }
 
     public function destroy(Rifa $rifa): RedirectResponse

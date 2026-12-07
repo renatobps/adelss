@@ -29,6 +29,9 @@ class CartelaController extends Controller
             ->paginate(12)->withQueryString();
 
         $vendedores = $rifa->membrosVendedores()->get(['members.id', 'members.name']);
+        $vendedoresParaNovosNumeros = $request->user()->can('update', $rifa)
+            ? $rifa->membrosVendedores(false)->where('members.status', Member::STATUS_ATIVO)->get(['members.id', 'members.name'])
+            : collect();
         $vendedoresDistribuidos = Member::query()->whereIn('id', $rifa->cartelas()->whereNotNull('vendedor_id')->select('vendedor_id'))->orderBy('name')->get(['id', 'name']);
         $numerosParaVenda = $rifa->numeros()
             ->whereIn('status', ['disponivel', 'reservado'])
@@ -44,6 +47,7 @@ class CartelaController extends Controller
             'rifa',
             'cartelas',
             'vendedores',
+            'vendedoresParaNovosNumeros',
             'numerosParaVenda',
             'numerosEditaveis',
             'vendedoresDistribuidos',

@@ -700,4 +700,113 @@ class RifaDistributionTest extends TestCase
         $this->actingAs($user)->post(route('rifas.cartelas.distribuir', $rifa))->assertSessionHas('success');
         $this->assertSame(0, $rifa->cartelas()->whereNull('vendedor_id')->count());
     }
+
+    public function test_new_number_batch_is_assigned_only_to_the_chosen_seller_without_changing_old_cards_or_sales(): void
+    {
+        $department = $this->department();
+        $ana = $this->member($department, 'Ana'); $bia = $this->member($department, 'Bia');
+        $rifa = $this->rifa($department);
+        $oldCards = $rifa->cartelas()->orderBy('id')->get();
+        $oldCards->last()->update(['vendedor_id' => null]);
+        $oldNumberId = $rifa->numeros()->max('id');
+        $oldCardId = $rifa->cartelas()->max('id');
+        app(VendaRifaService::class)->registrarVendaRapida($rifa, [
+            'numero_ids' => [$oldCards->first()->numeros()->first()->id], 'vendedor_id' => $ana->id, 'comprador_nome' => 'Comprador',
+        ]);
+        app(VendaRifaService::class)->registrarVendaRapida($rifa, [
+            'numero_ids' => [$oldCards[1]->numeros()->first()->id], 'vendedor_id' => $bia->id, 'comprador_nome' => 'Reserva', 'status' => 'reservado',
+        ]);
+        $numbersBefore = $rifa->numeros()->orderBy('id')->get()->toJson();
+        $cardsBefore = $rifa->cartelas()->orderBy('id')->get()->toJson();
+        $salesBefore = DB::table('rifa_vendas')->orderBy('id')->get()->toJson();
+        $pivotsBefore = DB::table('cartela_numero')->orderBy('id')->get()->toJson();
+        $this->actingAs($this->admin())->post(route('rifas.numeros.adicionar', $rifa), ['quantidade' => 7, 'vendedor_id' => $ana->id])
+            ->assertSessionHasNoErrors()->assertSessionHas('success')
+            ->assertRedirect(route('rifas.cartelas.index', [$rifa, 'vendedor_id' => $ana->id]));
+        $newCards = $rifa->cartelas()->where('id', '>', $oldCardId)->orderBy('id')->withCount('numeros')->get();
+        $this->assertSame([$ana->id, $ana->id], $newCards->pluck('vendedor_id')->all());
+        $this->assertSame([5, 2], $newCards->pluck('numeros_count')->all());
+        $this->assertSame(30, $rifa->fresh()->quantidade_numeros);
+        $this->assertSame(['0024','0025','0026','0027','0028','0029','0030'], $rifa->numeros()->where('id', '>', $oldNumberId)->orderBy('id')->pluck('numero')->all());
+        $this->assertSame(7, $rifa->numeros()->where('id', '>', $oldNumberId)->where('status', 'disponivel')->whereNull('vendedor_id')->whereNull('venda_id')->count());
+        $this->assertSame($numbersBefore, $rifa->numeros()->where('id', '<=', $oldNumberId)->orderBy('id')->get()->toJson());
+        $this->assertSame($cardsBefore, $rifa->cartelas()->where('id', '<=', $oldCardId)->orderBy('id')->get()->toJson());
+        $this->assertSame($salesBefore, DB::table('rifa_vendas')->orderBy('id')->get()->toJson());
+        $this->assertSame($pivotsBefore, DB::table('cartela_numero')->where('cartela_id', '<=', $oldCardId)->orderBy('id')->get()->toJson());
+        Http::assertNothingSent();
+    }
+
+    public function test_seller_selection_is_available_on_both_pages_and_only_lists_current_active_eligible_members(): void
+    {
+        $department = $this->department(); $ana = $this->member($department, 'Ana');
+        $other = $this->member(null, 'Fora da rifa');
+        $rifa = $this->rifa($department);
+        $inactive = $this->member($department, 'Inativo', ['status' => 'inativo']);
+        $deleted = $this->member($department, 'Excluído'); $deleted->delete();
+        $removed = $this->member(null, 'Retirado da distribuição');
+        $rifa->cartelas()->first()->update(['vendedor_id' => $removed->id]);
+        $this->actingAs($this->admin());
+        foreach ([route('rifas.show', $rifa), route('rifas.cartelas.index', $rifa)] as $url) {
+            $this->get($url)->assertOk()->assertSee('id="rifa-new-numbers-seller"', false)->assertSee('Vendedor dos novos números')
+                ->assertViewHas('vendedoresParaNovosNumeros', fn ($members) => $members->modelKeys() === [$ana->id]);
+        }
+        foreach ([$other->id, $inactive->id, $deleted->id, $removed->id, 999999, 0, 'abc', [$ana->id]] as $id) {
+            $this->postJson(route('rifas.numeros.adicionar', $rifa), ['quantidade' => 5, 'vendedor_id' => $id])
+                ->assertUnprocessable()->assertJsonValidationErrors('vendedor_id');
+        }
+        $this->assertSame(23, $rifa->numeros()->count());
+        $this->assertSame(5, $rifa->cartelas()->count());
+        $this->assertSame(23, $rifa->fresh()->quantidade_numeros);
+    }
+
+    public function test_legacy_rifa_can_assign_a_new_batch_to_an_active_member_without_changing_its_roster(): void
+    {
+        $ana = $this->member(null, 'Ana');
+        $this->member(null, 'Inativo', ['status' => 'inativo']);
+        $rifa = $this->rifa();
+        $this->actingAs($this->admin())->get(route('rifas.show', $rifa))
+            ->assertOk()->assertViewHas('vendedoresParaNovosNumeros', fn ($members) => $members->modelKeys() === [$ana->id]);
+        $lastCardId = $rifa->cartelas()->max('id');
+        $this->post(route('rifas.numeros.adicionar', $rifa), ['quantidade' => 3, 'vendedor_id' => $ana->id])->assertSessionHasNoErrors();
+        $this->assertSame($ana->id, $rifa->cartelas()->where('id', '>', $lastCardId)->sole()->vendedor_id);
+        $this->assertSame(5, $rifa->cartelas()->where('id', '<=', $lastCardId)->whereNull('vendedor_id')->count());
+        $this->assertSame(0, $rifa->vendedoresSelecionados()->count());
+        $this->assertNull($rifa->fresh()->department_id);
+        $this->assertSame(0, $rifa->vendas()->count());
+    }
+
+    public function test_service_rejects_an_ineligible_seller_without_creating_any_numbers(): void
+    {
+        $department = $this->department(); $this->member($department, 'Ana');
+        $outsider = $this->member(null, 'Outra rifa'); $rifa = $this->rifa($department);
+        try {
+            app(RifaService::class)->adicionarNumeros($rifa, 5, $outsider->id);
+            $this->fail('Deveria recusar um vendedor fora da distribuição da rifa.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->assertArrayHasKey('vendedor_id', $exception->errors());
+        }
+        $this->assertSame(23, $rifa->numeros()->count());
+        $this->assertSame(5, $rifa->cartelas()->count());
+    }
+
+    public function test_targeted_number_generation_requires_edit_permission_and_an_active_rifa(): void
+    {
+        $ana = $this->member(null, 'Ana'); $rifa = $this->rifa();
+        $user = User::create(['name' => 'Vendedor', 'email' => 'seller-permission@example.test', 'password' => Hash::make('password')]);
+        $user->setRelation('permissions', collect([new Permission(['key' => 'rifas.sales.manage']), new Permission(['key' => 'rifas.index.view'])]));
+        $user->setRelation('member', null);
+        $payload = ['quantidade' => 5, 'vendedor_id' => $ana->id];
+        $url = route('rifas.numeros.adicionar', $rifa);
+        $this->actingAs($user)->postJson($url, $payload)->assertForbidden();
+        $this->get(route('rifas.show', $rifa))->assertOk()->assertDontSee('id="rifa-new-numbers-seller"', false);
+        $user->setRelation('permissions', collect([new Permission(['key' => 'rifas.index.edit'])]));
+        $this->actingAs($user)->post($url, $payload)->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame(28, $rifa->numeros()->count());
+        foreach (['finalizada', 'cancelada'] as $status) {
+            $rifa->update(['status' => $status]);
+            $this->postJson($url, $payload)->assertUnprocessable()->assertJsonValidationErrors('quantidade');
+        }
+        $this->assertSame(28, $rifa->numeros()->count());
+        $this->assertSame(6, $rifa->cartelas()->count());
+    }
 }

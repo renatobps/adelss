@@ -22,9 +22,15 @@ geram uma cobrança automática nem confirmam pagamentos.
 4. O envio utiliza a conexão WhatsApp já configurada e o telefone do membro.
    O botão envia somente a cartela escolhida, em PDF, com os números, o vendedor,
    o valor e a data do sorteio. Não inclui os dados dos compradores.
-5. Em **Distribuição e novos números**, informe quantos números deseja adicionar.
-   A sequência continua do último número, com novas cartelas distribuídas entre
-   os membros ativos elegíveis. Nenhum número, venda ou cartela existente é recriado.
+5. Em **Distribuição e novos números**, informe quantos números deseja adicionar
+   e escolha **Vendedor dos novos números**. Um vendedor específico recebe todas
+   as cartelas desse lote, incluindo a última cartela parcial. Nesse modo, as
+   cartelas anteriores, mesmo sem vendedor, não são redistribuídas. São aceitos
+   somente vendedores ativos elegíveis para novas distribuições nessa rifa.
+   É possível manter a distribuição automática entre os membros ativos elegíveis
+   ou, em rifas sem departamento nem vendedores selecionados, gerar sem atribuição.
+   A sequência continua do último número. Nenhum número, venda ou cartela existente
+   é recriado; atribuir o responsável pela cartela não registra venda nem pagamento.
 
 O envio não é automático na criação da rifa. O último envio confirmado é exibido
 na cartela; falhas não são marcadas como sucesso. Reenvios são manuais e o serviço
