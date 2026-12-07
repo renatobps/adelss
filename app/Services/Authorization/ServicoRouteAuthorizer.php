@@ -43,7 +43,7 @@ class ServicoRouteAuthorizer
         $action = $request->route()?->getActionMethod() ?? '';
 
         if (str_starts_with($routeName, 'departments')) {
-            if (str_contains($routeName, '.notifications.')) {
+            if (str_contains($routeName, '.notifications.') || str_starts_with($routeName, 'departments.members-message.')) {
                 $action = 'update';
             }
             // Role management was already part of editing a department.

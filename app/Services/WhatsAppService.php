@@ -553,7 +553,7 @@ class WhatsAppService
     }
 
     /** Send through one explicit instance without changing the application's active instance. */
-    public function enviarMensagemNaInstancia(string $instanceId, string $numero, string $mensagem): array
+    public function enviarMensagemNaInstancia(string $instanceId, string $numero, string $mensagem, string $tipo = 'department_event'): array
     {
         $instance = $this->findInstanceById($instanceId);
         $token = trim((string) ($instance['token'] ?? ''));
@@ -561,7 +561,7 @@ class WhatsAppService
             return $this->finalizarEnvio($numero, $mensagem, [
                 'success' => false,
                 'error' => 'A instância selecionada está indisponível, desconectada ou sem token de envio.',
-            ], 'department_event');
+            ], $tipo);
         }
 
         // Never fall back to the global API token: it may belong to a different account.
@@ -575,7 +575,7 @@ class WhatsAppService
             ? ['success' => true, 'data' => $body]
             : ['success' => false, 'error' => $this->resolverMensagemErro($body), 'status' => $response->status()];
 
-        return $this->finalizarEnvio($numero, $mensagem, $result, 'department_event');
+        return $this->finalizarEnvio($numero, $mensagem, $result, $tipo);
     }
 
     /**

@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Rifas\CartelaController as RifaCartelaController;
 use App\Http\Controllers\Rifas\RelatorioController as RifaRelatorioController;
 use App\Http\Controllers\Rifas\RifaController;
+use App\Http\Controllers\MemberWhatsAppMessageController;
 use App\Http\Controllers\Rifas\VendaRapidaController;
 
 
@@ -20,6 +21,9 @@ Route::prefix('rifas')->name('rifas.')->middleware('module.access:rifas')->group
     Route::get('{rifa}', [RifaController::class, 'show'])->name('show');
     Route::get('{rifa}/sorteios', [RifaController::class, 'sorteios'])->name('sorteios.index');
     Route::delete('{rifa}/sorteios/{sorteio}', [RifaController::class, 'destroySorteio'])->name('sorteios.destroy');
+    Route::get('{rifa}/vendedores/mensagem', [MemberWhatsAppMessageController::class, 'createForRifa'])->name('sellers-message.create');
+    Route::post('{rifa}/vendedores/mensagem', [MemberWhatsAppMessageController::class, 'sendForRifa'])
+        ->middleware('throttle:120,1')->name('sellers-message.send');
     Route::get('{rifa}/edit', [RifaController::class, 'edit'])->name('edit');
     Route::put('{rifa}', [RifaController::class, 'update'])->name('update');
     Route::delete('{rifa}', [RifaController::class, 'destroy'])->name('destroy');

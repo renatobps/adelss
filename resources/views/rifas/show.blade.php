@@ -19,6 +19,7 @@
         <a href="{{ route('rifas.cartelas.index', $rifa) }}" class="btn btn-default">Ver cartelas</a>
         @can('update', $rifa)
             <a href="{{ route('rifas.edit', $rifa) }}" class="btn btn-primary">Editar rifa</a>
+            <a href="{{ route('rifas.sellers-message.create', $rifa) }}" class="btn btn-outline-success mt-1">Enviar WhatsApp aos vendedores</a>
             <a href="{{ route('rifas.cartelas.index', $rifa) }}#envio-cartelas" class="btn btn-outline-success mt-1">Enviar cartelas para todos</a>
         @endcan
         @include('rifas.partials.delete-button')
@@ -28,8 +29,8 @@
 @include('rifas.partials.distribution')
 @include('rifas.partials.pix')
 
-<div class="row">
-    <div class="col-md-3">
+<div class="row row-cols-1 row-cols-sm-2 row-cols-lg-5">
+    <div class="col">
         <section class="card card-featured-left card-featured-primary">
             <div class="card-body">
                 <h5>Total de números</h5>
@@ -37,7 +38,7 @@
             </div>
         </section>
     </div>
-    <div class="col-md-3">
+    <div class="col">
         <section class="card card-featured-left card-featured-success">
             <div class="card-body">
                 <h5>Vendidos</h5>
@@ -45,7 +46,7 @@
             </div>
         </section>
     </div>
-    <div class="col-md-3">
+    <div class="col">
         <section class="card card-featured-left card-featured-warning">
             <div class="card-body">
                 <h5>Reservados</h5>
@@ -53,11 +54,19 @@
             </div>
         </section>
     </div>
-    <div class="col-md-3">
+    <div class="col">
         <section class="card card-featured-left card-featured-info">
             <div class="card-body">
                 <h5>Arrecadado</h5>
                 <h2>R$ {{ number_format($resumo['arrecadado'], 2, ',', '.') }}</h2>
+            </div>
+        </section>
+    </div>
+    <div class="col">
+        <section class="card card-featured-left card-featured-primary">
+            <div class="card-body">
+                <h5>Arrecadação prevista</h5>
+                <h2>R$ {{ number_format($resumo['arrecadacao_prevista'], 2, ',', '.') }}</h2>
             </div>
         </section>
     </div>

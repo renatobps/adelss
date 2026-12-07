@@ -72,7 +72,8 @@ class RifaDistributionTest extends TestCase
             'numero_ids' => [$rifa->numeros()->first()->id], 'vendedor_id' => $ana->id, 'comprador_nome' => 'Comprador',
         ]);
         $this->actingAs($this->admin())->get(route('rifas.index'))->assertOk()->assertSee('Excluir rifa');
-        $this->get(route('rifas.show', $rifa))->assertOk()->assertSee('Excluir rifa');
+        $this->get(route('rifas.show', $rifa))->assertOk()->assertSee('Excluir rifa')
+            ->assertSee('Arrecadação prevista')->assertSee('R$ 230,00');
         $this->delete(route('rifas.destroy', $rifa))->assertRedirect(route('rifas.index'))->assertSessionHas('success');
         $this->assertNull(Rifa::find($rifa->id));
         $this->assertTrue(Rifa::withTrashed()->findOrFail($rifa->id)->trashed());
@@ -596,6 +597,30 @@ class RifaDistributionTest extends TestCase
         $this->assertSame($success ? 3 : 0, $rifa->cartelas()->where('vendedor_id', $ana->id)->whereNotNull('whatsapp_enviado_em')->count());
         $this->assertSame(0, $rifa->cartelas()->where('vendedor_id', $bia->id)->whereNotNull('whatsapp_enviado_em')->count());
         $this->assertFileDoesNotExist($path); Http::assertNothingSent();
+    }
+
+    public function test_mensagem_da_rifa_usa_apenas_vendedores_vinculados(): void
+    {
+        $vendedor = $this->member(null, 'Vendedor vinculado');
+        $fora = $this->member(null, 'Pessoa de fora');
+        $rifa = $this->rifa(null, ['vendedor_ids' => [$vendedor->id]]);
+        $whatsapp = $this->mock(WhatsAppService::class);
+        $whatsapp->shouldReceive('listInstances')->once()->andReturn([
+            ['id' => 'instancia-a', 'name' => 'Igreja', 'connected' => true, 'token' => 'token-ficticio'],
+        ]);
+        $whatsapp->shouldReceive('enviarMensagemNaInstancia')->once()
+            ->with('instancia-a', $vendedor->phone, 'Aviso da rifa', 'rifa_message')->andReturn(['success' => true]);
+
+        $this->actingAs($this->admin())->get(route('rifas.show', $rifa))
+            ->assertOk()->assertSee('Enviar WhatsApp aos vendedores');
+        $this->get(route('rifas.sellers-message.create', $rifa))
+            ->assertOk()->assertSee('Selecionar todos com WhatsApp')->assertSee('Vendedor vinculado')
+            ->assertDontSee('Pessoa de fora')->assertDontSee('token-ficticio');
+
+        $url = route('rifas.sellers-message.send', $rifa);
+        $dados = ['instance_id' => 'instancia-a', 'message' => 'Aviso da rifa'];
+        $this->postJson($url, $dados + ['member_id' => $fora->id])->assertNotFound();
+        $this->postJson($url, $dados + ['member_id' => $vendedor->id])->assertOk()->assertJsonPath('success', true);
     }
 
     public function test_envio_individual_e_em_lote_usam_o_token_da_instancia_escolhida(): void

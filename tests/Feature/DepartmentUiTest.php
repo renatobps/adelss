@@ -6,6 +6,7 @@ use App\Models\Department;
 use App\Models\Member;
 use App\Models\Permission;
 use App\Models\User;
+use App\Services\WhatsAppService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -22,7 +23,7 @@ class DepartmentUiTest extends TestCase
             $table->boolean('is_admin')->default(false); $table->unsignedBigInteger('member_id')->nullable(); $table->timestamps();
         });
         Schema::create('members', function (Blueprint $table) {
-            $table->id(); $table->string('name'); $table->string('status')->default('ativo'); $table->softDeletes(); $table->timestamps();
+            $table->id(); $table->string('name'); $table->string('status')->default('ativo'); $table->string('phone')->nullable(); $table->softDeletes(); $table->timestamps();
         });
         foreach (['2023_12_31_000001_create_departments_table.php', '2024_01_02_000001_add_fields_to_departments_table.php', '2024_01_02_000002_create_department_members_table.php', '2024_01_02_000003_create_department_roles_table.php', '2024_01_02_000004_add_foreign_key_department_role_to_department_members.php', '2026_01_14_145533_create_department_leaders_table.php', '2026_11_23_130000_add_responsible_member_to_department_roles.php'] as $file) {
             (require database_path('migrations/'.$file))->up();
@@ -62,6 +63,38 @@ class DepartmentUiTest extends TestCase
         @$document->loadHTML('<?xml encoding="UTF-8">'.$html);
 
         return new \DOMXPath($document);
+    }
+
+    public function test_mensagem_por_whatsapp_so_envia_para_membros_do_departamento(): void
+    {
+        $department = $this->department();
+        $member = $this->member('Participante com telefone');
+        $member->update(['phone' => '(61) 99999-9999']);
+        $semTelefone = $this->member('Participante sem telefone');
+        $fora = $this->member('Pessoa de fora');
+        $department->members()->attach([$member->id, $semTelefone->id]);
+
+        $whatsapp = $this->mock(WhatsAppService::class);
+        $whatsapp->shouldReceive('listInstances')->once()->andReturn([
+            ['id' => 'instancia-a', 'name' => 'Igreja', 'connected' => true, 'token' => 'token-ficticio'],
+        ]);
+        $whatsapp->shouldReceive('enviarMensagemNaInstancia')->once()
+            ->with('instancia-a', '(61) 99999-9999', 'Aviso de teste', 'department_message')
+            ->andReturn(['success' => true]);
+
+        $this->actingAs($this->user())->get(route('departments.show', $department))
+            ->assertOk()->assertSee('Enviar WhatsApp aos membros');
+        $this->get(route('departments.members-message.create', $department))
+            ->assertOk()->assertSee('Selecionar todos com WhatsApp')->assertSee('Participante com telefone')
+            ->assertSee('Sem WhatsApp válido')->assertDontSee('Pessoa de fora')->assertDontSee('token-ficticio');
+
+        $url = route('departments.members-message.send', $department);
+        $dados = ['instance_id' => 'instancia-a', 'message' => 'Aviso de teste'];
+        $this->postJson($url, $dados + ['member_id' => $fora->id])->assertNotFound();
+        $this->postJson($url, $dados + ['member_id' => $semTelefone->id])->assertStatus(422);
+        $this->postJson($url, $dados + ['member_id' => $member->id])->assertOk()->assertJsonPath('success', true);
+
+        $this->actingAs($this->user(false))->postJson($url, $dados + ['member_id' => $member->id])->assertForbidden();
     }
 
     public function test_edit_has_clear_names_native_people_controls_and_no_role_creation_fields(): void

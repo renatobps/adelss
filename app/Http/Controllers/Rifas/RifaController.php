@@ -91,6 +91,7 @@ class RifaController extends Controller
             'disponiveis' => $rifa->numeros()->where('status', 'disponivel')->count(),
         ];
         $resumo['arrecadado'] = ($resumo['vendidos'] * (float) $rifa->valor_numero);
+        $resumo['arrecadacao_prevista'] = $resumo['total'] * (float) $rifa->valor_numero;
 
         $vendedores = $rifa->membrosVendedores()->get(['members.id', 'members.name']);
 

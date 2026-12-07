@@ -19,7 +19,10 @@
         </span>
         <div class="dept-hero-copy"><div class="dept-eyebrow">Conheça a equipe</div><h1>{{ $department->name }}</h1><div class="mt-2"><span class="dept-status {{ $department->status === 'arquivado' ? 'dept-status--archived' : '' }}">{{ $department->status === 'arquivado' ? 'Arquivado' : 'Ativo' }}</span></div></div>
         <div class="dept-hero-actions">
-            @can('update', $department)<a href="{{ route('departments.edit', $department) }}" class="btn btn-primary"><i class="bx bx-slider-alt" aria-hidden="true"></i>Editar departamento</a>@endcan
+            @can('update', $department)
+                <a href="{{ route('departments.members-message.create', $department) }}" class="btn btn-success"><i class="bx bxl-whatsapp" aria-hidden="true"></i>Enviar WhatsApp aos membros</a>
+                <a href="{{ route('departments.edit', $department) }}" class="btn btn-primary"><i class="bx bx-slider-alt" aria-hidden="true"></i>Editar departamento</a>
+            @endcan
             <a href="{{ route('departments.index') }}" class="btn btn-outline-secondary">Voltar à lista</a>
         </div>
     </header>
