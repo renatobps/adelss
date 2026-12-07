@@ -10,7 +10,7 @@ class RifaService
 {
     public function criarComNumerosECartelas(array $dados): Rifa
     {
-        return DB::transaction(function () use ($dados) {
+        return $this->persistirModelo($dados, fn (array $dados) => DB::transaction(function () use ($dados) {
             $vendedores = $dados['vendedor_ids'] ?? [];
             unset($dados['vendedor_ids'], $dados['atualizar_vendedores']);
             $rifa = Rifa::create($dados);
@@ -19,12 +19,12 @@ class RifaService
             $this->gerarNumeros($rifa, 1, (int) $rifa->quantidade_numeros);
             if ($rifa->temDistribuicaoAutomatica() && $rifa->status === 'ativa') $this->distribuirCartelas($rifa);
             return $rifa;
-        });
+        }));
     }
 
     public function atualizar(Rifa $rifa, array $dados): void
     {
-        DB::transaction(function () use ($rifa, $dados) {
+        $this->persistirModelo($dados, fn (array $dados) => DB::transaction(function () use ($rifa, $dados) {
             $locked = Rifa::whereKey($rifa->id)->lockForUpdate()->firstOrFail();
             if (array_key_exists('vendedor_ids', $dados) || !empty($dados['atualizar_vendedores'])) {
                 $locked->vendedoresSelecionados()->sync($dados['vendedor_ids'] ?? []);
@@ -39,7 +39,45 @@ class RifaService
                 throw ValidationException::withMessages(['department_id' => 'Esta rifa já tem cartelas distribuídas. Preserve o departamento para manter os vendedores responsáveis.']);
             }
             $locked->update($dados);
-        });
+        }), $rifa);
+    }
+
+    private function persistirModelo(array $dados, callable $salvar, ?Rifa $rifa = null): mixed
+    {
+        $imagem = $dados['modelo_cartela'] ?? null;
+        unset($dados['modelo_cartela']);
+
+        if ($imagem === null) {
+            return $salvar($dados);
+        }
+
+        if ((int) ($dados['numeros_por_cartela'] ?? $rifa?->numeros_por_cartela) > 100) {
+            throw ValidationException::withMessages(['modelo_cartela' => 'O modelo de imagem comporta até 100 números por cartela.']);
+        }
+
+        [$largura, $altura] = getimagesize($imagem->getRealPath());
+        $proporcao = $largura / $altura;
+        if ($proporcao < .52 || $proporcao > .60) {
+            throw ValidationException::withMessages(['modelo_cartela' => 'Use uma imagem vertical próxima de 9:16, como a arte de referência.']);
+        }
+
+        $caminho = $imagem->store('rifas/modelos', 'local');
+        if ($caminho === false) {
+            throw ValidationException::withMessages(['modelo_cartela' => 'Não foi possível salvar a imagem do modelo.']);
+        }
+
+        try {
+            $resultado = $salvar([...$dados, 'modelo_cartela' => $caminho]);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Storage::disk('local')->delete($caminho);
+            throw $e;
+        }
+
+        if ($rifa?->modelo_cartela) {
+            \Illuminate\Support\Facades\Storage::disk('local')->delete($rifa->modelo_cartela);
+        }
+
+        return $resultado;
     }
 
     public function adicionarNumeros(Rifa $rifa, int $quantidade): void

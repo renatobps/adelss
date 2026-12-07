@@ -21,6 +21,7 @@ class Rifa extends Model
         'department_id',
         'pix_chave',
         'pix_recebedor',
+        'modelo_cartela',
     ];
 
     protected $casts = [

@@ -14,7 +14,7 @@
         <h2 class="card-title">Cadastro de rifa</h2>
     </header>
     <div class="card-body">
-        <form method="POST" action="{{ route('rifas.store') }}">
+        <form method="POST" enctype="multipart/form-data" action="{{ route('rifas.store') }}">
             @csrf
             @include('rifas.partials.form')
             <div class="d-flex gap-2">

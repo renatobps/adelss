@@ -28,6 +28,7 @@ class UpdateRifaRequest extends FormRequest
             'vendedor_ids.*' => ['integer', 'distinct', \Illuminate\Validation\Rule::exists('members', 'id')->whereNull('deleted_at')],
             'department_id' => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('departments', 'id')->whereNull('deleted_at')],
             'nome' => ['required', 'string', 'max:255'],
+            'modelo_cartela' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:5120', 'dimensions:min_width=400,min_height=700,max_width=1800,max_height=3200'],
             'pix_chave' => ['nullable', 'required_with:pix_recebedor', 'string', 'max:255'],
             'pix_recebedor' => ['nullable', 'required_with:pix_chave', 'string', 'max:120'],
             'valor_numero' => ['required', 'numeric', 'min:0.01'],

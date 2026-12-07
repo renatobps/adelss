@@ -10,7 +10,16 @@
             <input type="text" id="rifa-pix-receiver" name="pix_recebedor" class="form-control" maxlength="120" value="{{ old('pix_recebedor', ($rifa ?? null)?->pix_recebedor) }}" placeholder="Nome do titular da conta">
         </div>
     </div>
-    <small class="text-muted">Informe o nome como aparece no banco. Esses dados serão exibidos nas cartelas e no envio por WhatsApp. Para cadastrar o PIX, preencha os dois campos.</small>
+    <div class="mb-3 mt-3">
+    <label class="form-label" for="rifa-modelo">Imagem modelo da cartela</label>
+    <input type="file" id="rifa-modelo" name="modelo_cartela" class="form-control" accept="image/png,image/jpeg">
+    <small class="text-muted">Use a arte vertical em PNG ou JPG no formato 9:16 (por exemplo, 1080 × 1920), com os espaços dos números, da chave Pix e do nome em branco.</small>
+    @if(!empty($rifa?->modelo_cartela))
+        <div class="text-muted">Já existe um modelo cadastrado. Envie outro arquivo para substituí-lo.</div>
+    @endif
+    @error('modelo_cartela') <div class="text-danger">{{ $message }}</div> @enderror
+</div>
+<small class="text-muted">Informe o nome como aparece no banco. Esses dados serão exibidos nas cartelas e no envio por WhatsApp. Para cadastrar o PIX, preencha os dois campos.</small>
 </fieldset>
 <div class="mb-3">
     <label for="rifa-department" class="form-label">Departamento responsável</label>

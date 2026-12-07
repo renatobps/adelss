@@ -72,10 +72,22 @@ class CartelaController extends Controller
         return back()->with('success', $total.' cartela(s) distribuída(s). Cartelas já atribuídas, reservadas ou vendidas foram preservadas.');
     }
 
-    public function pdf(Rifa $rifa, Cartela $cartela)
+    public function pdf(Rifa $rifa, Cartela $cartela, \App\Services\RifaCartelaImagemService $imagens, Request $request)
     {
         $this->authorize('view', $rifa);
         abort_unless((int) $cartela->rifa_id === (int) $rifa->id, 404);
+        if ($rifa->modelo_cartela) {
+            $imagem = $imagens->gerar($rifa, $cartela);
+
+            if ($request->boolean('visualizar')) {
+                return response($imagem, 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'private, no-store']);
+            }
+
+            return response()->streamDownload(static function () use ($imagem): void {
+                echo $imagem;
+            }, 'rifa-'.$rifa->id.'-cartela-'.$cartela->id.'.png', ['Content-Type' => 'image/png']);
+        }
+
         return $this->gerarPdf($rifa, $cartela)->download('rifa-'.$rifa->id.'-cartela-'.$cartela->id.'.pdf');
     }
 

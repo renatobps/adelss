@@ -15,7 +15,7 @@
         <h2 class="card-title">Editar dados da rifa</h2>
     </header>
     <div class="card-body">
-        <form method="POST" action="{{ route('rifas.update', $rifa) }}">
+        <form method="POST" enctype="multipart/form-data" action="{{ route('rifas.update', $rifa) }}">
             @csrf
             @method('PUT')
             @include('rifas.partials.form', ['rifa' => $rifa])

@@ -15,10 +15,12 @@ use App\Services\VendaRifaService;
 use App\Services\WhatsAppService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class RifaDistributionTest extends TestCase
@@ -53,6 +55,7 @@ class RifaDistributionTest extends TestCase
             '2026_11_14_140000_create_rifa_vendedores_table.php',
             '2026_11_14_150000_add_pix_details_to_rifas.php',
             '2026_11_16_120000_add_soft_deletes_to_rifas.php',
+            '2026_12_07_120000_add_modelo_cartela_to_rifas.php',
         ] as $migration) (require database_path('migrations/'.$migration))->up();
         Http::preventStrayRequests();
     }
@@ -162,6 +165,28 @@ class RifaDistributionTest extends TestCase
         $this->get(route('rifas.cartelas.imprimir', $rifa))->assertOk()->assertSee('nova@example.test')->assertSee('Novo titular');
         $this->put(route('rifas.update', $rifa), array_merge($data, ['pix_chave' => '', 'pix_recebedor' => '']))->assertSessionHasNoErrors();
         $this->assertNull($rifa->fresh()->pix_chave); $this->assertNull($rifa->fresh()->pix_recebedor);
+    }
+
+    public function test_modelo_enviado_gera_cartela_png_para_baixar_e_imprimir(): void
+    {
+        Storage::fake('local');
+        $this->actingAs($this->admin())->post(route('rifas.store'), [
+            'nome' => 'Rifa com imagem', 'quantidade_numeros' => 25, 'numeros_por_cartela' => 25,
+            'valor_numero' => 2, 'status' => 'ativa',
+            'pix_chave' => 'pix@example.test', 'pix_recebedor' => 'Titular da rifa',
+            'modelo_cartela' => UploadedFile::fake()->image('modelo.png', 580, 1043),
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $rifa = Rifa::firstOrFail();
+        $cartela = $rifa->cartelas()->firstOrFail();
+        Storage::disk('local')->assertExists($rifa->modelo_cartela);
+
+        $url = route('rifas.cartelas.pdf', [$rifa, $cartela]);
+        $this->get($url)->assertOk()->assertDownload('rifa-'.$rifa->id.'-cartela-'.$cartela->id.'.png');
+        $png = $this->get($url.'?visualizar=1')->assertOk()->assertHeader('Content-Type', 'image/png')->getContent();
+        $tamanho = getimagesizefromstring($png);
+        $this->assertSame([580, 1043], [$tamanho[0], $tamanho[1]]);
+        $this->get(route('rifas.cartelas.imprimir', $rifa))->assertOk()->assertSee($url.'?visualizar=1');
     }
 
     public function test_pix_requires_key_and_receiver_together_on_create_and_update(): void

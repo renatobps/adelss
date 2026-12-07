@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Collection;
 
 class RifaCartelaWhatsappService
 {
-    public function __construct(private WhatsAppService $whatsapp, private RifaCartelaMensagemService $mensagens) {}
+    public function __construct(private WhatsAppService $whatsapp, private RifaCartelaMensagemService $mensagens, private RifaCartelaImagemService $imagens) {}
 
     public function enviar(Rifa $rifa, Member $vendedor, Collection $cartelas, string $tipoMensagem = 'padrao'): array
     {
@@ -21,6 +21,31 @@ class RifaCartelaWhatsappService
         if (!$this->whatsapp->isConfigurado()) return ['success' => false, 'message' => 'Configure a conexão WhatsApp antes de enviar as cartelas.'];
         $path = null;
         try {
+            if ($rifa->modelo_cartela) {
+                $enviadas = 0;
+                foreach ($cartelas as $cartela) {
+                    $path = tempnam(sys_get_temp_dir(), 'rifa-cartela-');
+                    if ($path === false || file_put_contents($path, $this->imagens->gerar($rifa, $cartela)) === false) {
+                        throw new \RuntimeException('Falha ao gravar a imagem da cartela.');
+                    }
+
+                    $nome = 'rifa-'.$rifa->id.'-cartela-'.$cartela->id.'.png';
+                    $arquivo = new \Illuminate\Http\UploadedFile($path, $nome, 'image/png', test: true);
+                    $resultado = $this->whatsapp->enviarMidiaArquivo($vendedor->phone, $arquivo, 'image', false, $nome, $enviadas === 0 ? $legenda : '');
+                    unlink($path);
+                    $path = null;
+
+                    if (! ($resultado['success'] ?? false)) {
+                        return ['success' => false, 'message' => $enviadas.' cartela(s) enviada(s). O WhatsApp não confirmou a próxima imagem.'];
+                    }
+
+                    $cartela->update(['whatsapp_enviado_em' => now()]);
+                    $enviadas++;
+                }
+
+                return ['success' => true, 'message' => 'Cartelas enviadas ao WhatsApp de '.$vendedor->name.'.'];
+            }
+
             $cartelas->load(['vendedor', 'numeros' => fn ($q) => $q->orderBy('numeros_rifa.id')]);
             $cartela = $cartelas->count() === 1 ? $cartelas->first() : null;
             $fileName = 'rifa-'.$rifa->id.($cartela ? '-cartela-'.$cartela->id : '-vendedor-'.$vendedor->id).'.pdf';

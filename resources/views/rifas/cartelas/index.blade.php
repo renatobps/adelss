@@ -66,7 +66,7 @@
                         @endforeach
                     </div>
                     <div class="mt-3 d-flex flex-wrap gap-2">
-                        <a href="{{ route('rifas.cartelas.pdf', [$rifa, $cartela]) }}" class="btn btn-sm btn-outline-primary">Baixar cartela em PDF</a>
+                        <a href="{{ route('rifas.cartelas.pdf', [$rifa, $cartela]) }}" class="btn btn-sm btn-outline-primary">{{ $rifa->modelo_cartela ? 'Baixar imagem da cartela' : 'Baixar cartela em PDF' }}</a>
                         @can('update', $rifa)
                             @if($cartela->vendedor && $cartela->vendedor->phone)
                                 <form method="POST" action="{{ route('rifas.cartelas.whatsapp', [$rifa, $cartela]) }}" class="js-rifa-cartela-whatsapp">
