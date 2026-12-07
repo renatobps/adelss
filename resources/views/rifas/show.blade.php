@@ -18,7 +18,7 @@
         <a href="{{ route('rifas.vendas.rapida.create', $rifa) }}" class="btn btn-success">Venda rápida</a>
         <a href="{{ route('rifas.cartelas.index', $rifa) }}" class="btn btn-default">Ver cartelas</a>
         @can('update', $rifa)
-            <a href="{{ route('rifas.edit', $rifa) }}" class="btn btn-primary">Editar</a>
+            <a href="{{ route('rifas.edit', $rifa) }}" class="btn btn-primary">Editar rifa</a>
             <a href="{{ route('rifas.cartelas.index', $rifa) }}#envio-cartelas" class="btn btn-outline-success mt-1">Enviar cartelas para todos</a>
         @endcan
         @include('rifas.partials.delete-button')

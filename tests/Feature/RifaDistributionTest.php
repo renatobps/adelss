@@ -86,12 +86,22 @@ class RifaDistributionTest extends TestCase
         $this->delete(route('rifas.destroy', $rifa))->assertNotFound();
     }
 
+    public function test_admin_pode_editar_rifa_existente_pela_lista(): void
+    {
+        $rifa = $this->rifa();
+        $url = route('rifas.edit', $rifa);
+
+        $this->actingAs($this->admin())->get(route('rifas.index'))
+            ->assertOk()->assertSee('Editar rifa')->assertSee($url, false);
+        $this->get($url)->assertOk()->assertSee('name="modelo_cartela"', false);
+    }
+
     public function test_user_without_delete_permission_cannot_see_delete_button_or_delete_rifa(): void
     {
         $user = User::create(['name' => 'Leitor', 'email' => 'leitor@example.test', 'password' => Hash::make('password')]);
         $user->setRelation('permissions', collect([new Permission(['key' => 'rifas.index.view'])]));
         $user->setRelation('member', null); $rifa = $this->rifa();
-        $this->actingAs($user)->get(route('rifas.index'))->assertOk()->assertDontSee('Excluir rifa');
+        $this->actingAs($user)->get(route('rifas.index'))->assertOk()->assertDontSee('Excluir rifa')->assertDontSee('Editar rifa');
         $this->deleteJson(route('rifas.destroy', $rifa))->assertForbidden();
         $this->assertNotNull(Rifa::find($rifa->id));
     }

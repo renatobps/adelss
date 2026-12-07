@@ -62,6 +62,9 @@
                             <td>{{ optional($rifa->data_sorteio)->format('d/m/Y') ?: '-' }}</td>
                             <td class="text-end">
                                 <a class="btn btn-xs btn-primary" href="{{ route('rifas.show', $rifa) }}">Abrir</a>
+                                @can('update', $rifa)
+                                    <a class="btn btn-xs btn-outline-primary" href="{{ route('rifas.edit', $rifa) }}">Editar rifa</a>
+                                @endcan
                                 <a class="btn btn-xs btn-warning" href="{{ route('rifas.sorteios.index', $rifa) }}">Ver sorteios</a>
                                 <a class="btn btn-xs btn-default" href="{{ route('rifas.cartelas.index', $rifa) }}">Cartelas</a>
                                 <a class="btn btn-xs btn-success" href="{{ route('rifas.vendas.rapida.create', $rifa) }}">Venda rápida</a>
