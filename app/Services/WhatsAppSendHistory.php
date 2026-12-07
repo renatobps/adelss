@@ -22,7 +22,7 @@ class WhatsAppSendHistory
 
             $sucesso = (bool) ($resultado['success'] ?? false);
             $payload = $resultado['data'] ?? $resultado;
-            $telefone = WhatsAppService::normalizarNumero($numero) ?: $numero;
+            $telefone = WhatsAppService::resolverDestinatario($numero) ?: $numero;
             $texto = trim($mensagem) !== '' ? $mensagem : '[sem texto]';
 
             $attrs = [
@@ -96,6 +96,10 @@ class WhatsAppSendHistory
 
     private function encontrarMembroId(string $phoneNormalizado): ?int
     {
+        if (str_ends_with($phoneNormalizado, '@g.us')) {
+            return null;
+        }
+
         if (! Schema::hasTable('members') || strlen(preg_replace('/\D+/', '', $phoneNormalizado) ?? '') < 10) {
             return null;
         }

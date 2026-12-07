@@ -20,6 +20,7 @@
         @can('update', $rifa)
             <a href="{{ route('rifas.edit', $rifa) }}" class="btn btn-primary">Editar rifa</a>
             <a href="{{ route('rifas.sellers-message.create', $rifa) }}" class="btn btn-outline-success mt-1">Enviar WhatsApp aos vendedores</a>
+            <a href="{{ route('rifas.ranking-whatsapp.create', $rifa) }}" class="btn btn-outline-success mt-1"><i class="fas fa-trophy me-1" aria-hidden="true"></i> Enviar Top 5 ao grupo</a>
             <a href="{{ route('rifas.cartelas.index', $rifa) }}#envio-cartelas" class="btn btn-outline-success mt-1">Enviar cartelas para todos</a>
         @endcan
         @include('rifas.partials.delete-button')

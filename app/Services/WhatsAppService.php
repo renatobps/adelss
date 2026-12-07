@@ -568,7 +568,7 @@ class WhatsAppService
         $response = Http::withHeaders(['apikey' => $token, 'instanceId' => $instanceId])
             ->asJson()->connectTimeout(5)->timeout(20)
             ->post($this->buildUrl('send/text'), [
-                'number' => self::normalizarNumero($numero), 'text' => $mensagem, 'delay' => 700,
+                'number' => self::resolverDestinatario($numero), 'text' => $mensagem, 'delay' => 700,
             ]);
         $body = $response->json() ?? [];
         $result = $this->isSuccessfulResponse($response, $body)
@@ -612,9 +612,26 @@ class WhatsAppService
             ];
         }
 
+        return $this->consultarGrupos($this->getApiHeaders(), (int) config('whatsapp.timeout', 120));
+    }
+
+    /** Lista os grupos de uma instância sem alterar a instância ativa do sistema. */
+    public function listGroupsNaInstancia(string $instanceId): array
+    {
+        $instance = $this->findInstanceById($instanceId);
+        $token = trim((string) ($instance['token'] ?? ''));
+        if ($this->apiUrl === '' || empty($instance['connected']) || $token === '') {
+            return ['success' => false, 'error' => 'A instância selecionada está indisponível, desconectada ou sem token de envio.'];
+        }
+
+        return $this->consultarGrupos(['apikey' => $token, 'instanceId' => $instanceId], 20);
+    }
+
+    private function consultarGrupos(array $headers, int $timeout): array
+    {
         try {
-            $res = Http::withHeaders($this->getApiHeaders())
-                ->timeout(config('whatsapp.timeout', 120))
+            $res = Http::withHeaders($headers)->connectTimeout(5)
+                ->timeout($timeout)
                 ->get($this->buildUrl('group/list'));
             $body = $res->json() ?? [];
 

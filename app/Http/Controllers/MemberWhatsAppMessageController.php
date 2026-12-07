@@ -6,6 +6,7 @@ use App\Models\Department;
 use App\Models\Member;
 use App\Models\Rifa;
 use App\Services\WhatsAppService;
+use App\Services\MemberWhatsAppMessageTemplateService;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Client\ConnectionException;
@@ -15,6 +16,8 @@ use Illuminate\View\View;
 
 class MemberWhatsAppMessageController extends Controller
 {
+    public function __construct(private MemberWhatsAppMessageTemplateService $templates) {}
+
     public function create(Department $department, WhatsAppService $whatsapp): View
     {
         $this->authorize('update', $department);
@@ -26,6 +29,7 @@ class MemberWhatsAppMessageController extends Controller
             'lista' => route('departments.index'),
             'modulo' => 'Departamentos',
             'enviar' => route('departments.members-message.send', $department),
+            'variaveis' => $this->templates->variaveis($department),
         ]);
     }
 
@@ -33,7 +37,7 @@ class MemberWhatsAppMessageController extends Controller
     {
         $this->authorize('update', $department);
 
-        return $this->entregar($request, $department->members(), $whatsapp, 'department_message');
+        return $this->entregar($request, $department->members(), $whatsapp, 'department_message', $department);
     }
 
     public function createForRifa(Rifa $rifa, WhatsAppService $whatsapp): View
@@ -47,6 +51,7 @@ class MemberWhatsAppMessageController extends Controller
             'lista' => route('rifas.index'),
             'modulo' => 'Rifas',
             'enviar' => route('rifas.sellers-message.send', $rifa),
+            'variaveis' => $this->templates->variaveis($rifa),
         ]);
     }
 
@@ -54,7 +59,7 @@ class MemberWhatsAppMessageController extends Controller
     {
         $this->authorize('update', $rifa);
 
-        return $this->entregar($request, $this->vendedoresDaRifa($rifa), $whatsapp, 'rifa_message');
+        return $this->entregar($request, $this->vendedoresDaRifa($rifa), $whatsapp, 'rifa_message', $rifa);
     }
 
     private function vendedoresDaRifa(Rifa $rifa): Builder
@@ -81,7 +86,7 @@ class MemberWhatsAppMessageController extends Controller
         return view('shared.whatsapp-members-message', compact('pagina', 'members', 'instances'));
     }
 
-    private function entregar(Request $request, Builder|Relation $query, WhatsAppService $whatsapp, string $tipo): JsonResponse
+    private function entregar(Request $request, Builder|Relation $query, WhatsAppService $whatsapp, string $tipo, Department|Rifa $contexto): JsonResponse
     {
         $dados = $request->validate([
             'member_id' => ['required', 'integer'],
@@ -94,9 +99,10 @@ class MemberWhatsAppMessageController extends Controller
         if (! $this->telefoneValido($telefone)) {
             return response()->json(['message' => 'O destinatário não tem um número de WhatsApp válido.'], 422);
         }
+        $mensagem = $this->templates->gerar($dados['message'], $member, $contexto);
 
         try {
-            $resultado = $whatsapp->enviarMensagemNaInstancia($dados['instance_id'], $telefone, $dados['message'], $tipo);
+            $resultado = $whatsapp->enviarMensagemNaInstancia($dados['instance_id'], $telefone, $mensagem, $tipo);
         } catch (ConnectionException) {
             return response()->json(['message' => 'O WhatsApp não confirmou o envio. Confira o histórico antes de repetir.'], 502);
         }

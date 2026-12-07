@@ -6,6 +6,7 @@ use App\Http\Controllers\Rifas\RelatorioController as RifaRelatorioController;
 use App\Http\Controllers\Rifas\RifaController;
 use App\Http\Controllers\MemberWhatsAppMessageController;
 use App\Http\Controllers\Rifas\VendaRapidaController;
+use App\Http\Controllers\Rifas\RankingWhatsAppController;
 
 
 // Módulo de Rifas
@@ -22,6 +23,9 @@ Route::prefix('rifas')->name('rifas.')->middleware('module.access:rifas')->group
     Route::get('{rifa}/sorteios', [RifaController::class, 'sorteios'])->name('sorteios.index');
     Route::delete('{rifa}/sorteios/{sorteio}', [RifaController::class, 'destroySorteio'])->name('sorteios.destroy');
     Route::get('{rifa}/vendedores/mensagem', [MemberWhatsAppMessageController::class, 'createForRifa'])->name('sellers-message.create');
+    Route::get('{rifa}/ranking/whatsapp', [RankingWhatsAppController::class, 'create'])->name('ranking-whatsapp.create');
+    Route::get('{rifa}/ranking/whatsapp/grupos', [RankingWhatsAppController::class, 'groups'])->middleware('throttle:30,1')->name('ranking-whatsapp.groups');
+    Route::post('{rifa}/ranking/whatsapp', [RankingWhatsAppController::class, 'send'])->middleware('throttle:5,1')->name('ranking-whatsapp.send');
     Route::post('{rifa}/vendedores/mensagem', [MemberWhatsAppMessageController::class, 'sendForRifa'])
         ->middleware('throttle:120,1')->name('sellers-message.send');
     Route::get('{rifa}/edit', [RifaController::class, 'edit'])->name('edit');

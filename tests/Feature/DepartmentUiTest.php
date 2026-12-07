@@ -97,6 +97,28 @@ class DepartmentUiTest extends TestCase
         $this->actingAs($this->user(false))->postJson($url, $dados + ['member_id' => $member->id])->assertForbidden();
     }
 
+    public function test_department_message_lists_and_resolves_its_own_variables_per_member(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 7)->setTime(10, 0));
+        $department = $this->department(['name' => 'Equipe & Louvor']);
+        $member = $this->member('Ana Maria');
+        $member->update(['phone' => '(61) 99999-9999']);
+        $department->members()->attach($member->id);
+        $whatsapp = $this->mock(WhatsAppService::class);
+        $whatsapp->shouldReceive('listInstances')->once()->andReturn([['id' => 'instancia-a', 'name' => 'Igreja', 'connected' => true, 'token' => 'segredo']]);
+        $whatsapp->shouldReceive('enviarMensagemNaInstancia')->once()
+            ->with('instancia-a', $member->phone, 'Ana Maria|Ana|(61) 99999-9999|Equipe & Louvor|07/12/2026|07', 'department_message')
+            ->andReturn(['success' => true]);
+        $this->actingAs($this->user())->get(route('departments.members-message.create', $department))->assertOk()
+            ->assertSee('data-message-variable="{nome}"', false)->assertSee('data-message-variable="{departamento}"', false)
+            ->assertDontSee('data-message-variable="{rifa}"', false)->assertDontSee('segredo');
+        $url = route('departments.members-message.send', $department);
+        $data = ['member_id' => $member->id, 'instance_id' => 'instancia-a'];
+        $this->postJson($url, $data + ['message' => '{nome}|{primeiro_nome}|{telefone}|{departamento}|{data}|{dia}'])->assertOk();
+        $this->postJson($url, $data + ['message' => '{rifa}'])->assertUnprocessable()->assertJsonValidationErrors('message');
+        $this->travelBack();
+    }
+
     public function test_edit_has_clear_names_native_people_controls_and_no_role_creation_fields(): void
     {
         $department = $this->department();

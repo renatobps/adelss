@@ -107,6 +107,115 @@ class RifaDistributionTest extends TestCase
         $this->assertNotNull(Rifa::find($rifa->id));
     }
 
+    public function test_ranking_preview_counts_only_sold_numbers_in_this_rifa_and_keeps_historical_sellers(): void
+    {
+        $rifa = $this->rifa(null, ['quantidade_numeros' => 60]);
+        $expected = [];
+        foreach (['Zeca' => 8, 'Ana' => 7, 'Bia' => 7, 'Caio' => 5, 'Dani' => 4, 'Eli' => 3] as $name => $count) {
+            $seller = $this->member(null, $name);
+            $ids = $rifa->numeros()->where('status', 'disponivel')->limit($count)->pluck('id');
+            $rifa->numeros()->whereIn('id', $ids)->update(['status' => 'vendido', 'vendedor_id' => $seller->id]);
+            if ($name === 'Zeca') $seller->delete();
+            $expected[] = ['nome' => $name, 'quantidade' => $count];
+        }
+        $reserved = $this->member(null, 'Somente reservas');
+        $rifa->numeros()->where('status', 'disponivel')->update(['status' => 'reservado', 'vendedor_id' => $reserved->id]);
+        $rifa->numeros()->where('status', 'vendido')->orderBy('id')->first()->update(['vendedor_id' => null]); // Sold without seller is not a ranked seller.
+        $expected[0]['quantidade'] = 7;
+        $expected = [$expected[1], $expected[2], $expected[0], $expected[3], $expected[4]];
+        $other = $this->rifa();
+        $other->numeros()->update(['status' => 'vendido', 'vendedor_id' => $reserved->id]);
+        $service = app(\App\Services\RifaRankingService::class);
+        $this->assertSame($expected, $service->top5($rifa)->all());
+        $whatsapp = $this->mock(WhatsAppService::class);
+        $whatsapp->shouldReceive('listInstances')->once()->andReturn([
+            ['id' => 'church', 'name' => 'Igreja', 'connected' => true, 'token' => 'token-secreto'],
+            ['id' => 'offline', 'name' => 'Desconectada', 'connected' => false, 'token' => 'offline-token'],
+            ['id' => 'no-token', 'name' => 'Sem token', 'connected' => true],
+        ]);
+        $whatsapp->shouldNotReceive('enviarMensagemNaInstancia');
+        $this->actingAs($this->admin())->get(route('rifas.ranking-whatsapp.create', $rifa))->assertOk()
+            ->assertViewHas('ranking', fn ($items) => $items->all() === $expected)
+            ->assertSee('Juventude+')->assertSee('Igreja')->assertDontSee('token-secreto')->assertDontSee('Desconectada')
+            ->assertDontSee('Sem token')->assertSee('1º — Ana · 7 números vendidos')->assertDontSee('Somente reservas');
+        $this->get(route('rifas.show', $rifa))->assertOk()->assertSee(route('rifas.ranking-whatsapp.create', $rifa), false);
+        Http::assertNothingSent();
+    }
+
+    public function test_ranking_send_checks_group_membership_and_sends_the_exact_preview_with_the_selected_instance(): void
+    {
+        $rifa = $this->rifa(); $seller = $this->member(null, 'Ana');
+        $rifa->numeros()->first()->update(['status' => 'vendido', 'vendedor_id' => $seller->id]);
+        $service = app(\App\Services\RifaRankingService::class);
+        $message = $service->mensagem($rifa, $service->top5($rifa));
+        $before = DB::table('numeros_rifa')->get()->toJson();
+        $whatsapp = $this->mock(WhatsAppService::class);
+        $whatsapp->shouldReceive('listGroupsNaInstancia')->twice()->with('church')->andReturn(['success' => true, 'groups' => [
+            ['jid' => '120363001@g.us', 'name' => 'Juventude+'], ['jid' => '120363002@g.us', 'name' => 'Juventude+'],
+        ]]);
+        $whatsapp->shouldReceive('enviarMensagemNaInstancia')->once()->with('church', '120363002@g.us', $message, 'rifa_ranking')->andReturn(['success' => true]);
+        $this->actingAs($this->admin())->getJson(route('rifas.ranking-whatsapp.groups', [$rifa, 'instance_id' => 'church']))
+            ->assertOk()->assertJsonCount(2, 'groups')->assertHeader('Cache-Control', 'no-store, private');
+        $this->postJson(route('rifas.ranking-whatsapp.send', $rifa), [
+            'instance_id' => 'church', 'group_jid' => '120363002@g.us', 'preview_hash' => hash('sha256', $message),
+            'message' => 'Este texto do navegador não deve ser enviado.',
+        ])->assertOk()->assertJsonPath('success', true);
+        $this->assertSame($before, DB::table('numeros_rifa')->get()->toJson());
+        $this->assertSame(0, $rifa->vendas()->count());
+    }
+
+    public function test_ranking_rejects_stale_preview_missing_sales_and_unknown_group_without_sending(): void
+    {
+        $rifa = $this->rifa(); $seller = $this->member(null, 'Ana');
+        $service = app(\App\Services\RifaRankingService::class);
+        $whatsapp = $this->mock(WhatsAppService::class);
+        $whatsapp->shouldReceive('listGroupsNaInstancia')->once()->with('church')->andReturn(['success' => true, 'groups' => []]);
+        $whatsapp->shouldReceive('listGroupsNaInstancia')->once()->with('offline')->andReturn(['success' => false, 'error' => 'Instância desconectada.']);
+        $whatsapp->shouldNotReceive('enviarMensagemNaInstancia');
+        $this->actingAs($this->admin());
+        $url = route('rifas.ranking-whatsapp.send', $rifa);
+        $payload = ['instance_id' => 'church', 'group_jid' => '120363001@g.us', 'preview_hash' => str_repeat('a', 64)];
+        $this->postJson($url, $payload)->assertUnprocessable()->assertJsonPath('message', 'Esta rifa ainda não tem vendas com vendedor identificado para gerar o ranking.');
+        $rifa->numeros()->first()->update(['status' => 'vendido', 'vendedor_id' => $seller->id]);
+        $this->postJson($url, $payload)->assertUnprocessable()->assertJsonPath('message', 'O ranking mudou. Atualize a página para conferir a nova prévia antes de enviar.');
+        $payload['preview_hash'] = hash('sha256', $service->mensagem($rifa, $service->top5($rifa)));
+        $this->postJson($url, $payload)->assertUnprocessable()->assertJsonPath('message', 'O grupo não está disponível na instância selecionada. Carregue os grupos novamente.');
+        $this->postJson($url, array_merge($payload, ['group_jid' => '5561999990000']))->assertUnprocessable()->assertJsonValidationErrors('group_jid');
+        $this->postJson($url, array_merge($payload, ['instance_id' => 'offline']))->assertUnprocessable()->assertJsonPath('message', 'Instância desconectada.');
+        Http::assertNothingSent();
+    }
+
+    public function test_ranking_requires_rifa_edit_permission_for_preview_groups_and_send(): void
+    {
+        $rifa = $this->rifa();
+        $user = User::create(['name' => 'Leitor', 'email' => 'ranking-reader@example.test', 'password' => Hash::make('password')]);
+        $user->setRelation('permissions', collect([new Permission(['key' => 'rifas.index.view'])]));
+        $user->setRelation('member', null);
+        $whatsapp = $this->mock(WhatsAppService::class);
+        $whatsapp->shouldNotReceive('listInstances'); $whatsapp->shouldNotReceive('listGroupsNaInstancia'); $whatsapp->shouldNotReceive('enviarMensagemNaInstancia');
+        $this->actingAs($user)->getJson(route('rifas.ranking-whatsapp.create', $rifa))->assertForbidden();
+        $this->getJson(route('rifas.ranking-whatsapp.groups', [$rifa, 'instance_id' => 'church']))->assertForbidden();
+        $this->postJson(route('rifas.ranking-whatsapp.send', $rifa), [])->assertForbidden();
+        $this->get(route('rifas.show', $rifa))->assertOk()->assertDontSee('Enviar Top 5 ao grupo');
+        $user->setRelation('permissions', collect([new Permission(['key' => 'rifas.index.edit'])]));
+        $whatsapp->shouldReceive('listGroupsNaInstancia')->once()->with('church')->andReturn(['success' => true, 'groups' => []]);
+        $this->actingAs($user)->getJson(route('rifas.ranking-whatsapp.groups', [$rifa, 'instance_id' => 'church']))->assertOk();
+    }
+
+    public function test_ranking_reports_provider_failure_and_uncertain_delivery_without_claiming_success(): void
+    {
+        $rifa = $this->rifa(); $seller = $this->member(null, 'Ana');
+        $rifa->numeros()->first()->update(['status' => 'vendido', 'vendedor_id' => $seller->id]);
+        $service = app(\App\Services\RifaRankingService::class);
+        $payload = ['instance_id' => 'church', 'group_jid' => '120363001@g.us', 'preview_hash' => hash('sha256', $service->mensagem($rifa, $service->top5($rifa)))];
+        $whatsapp = $this->mock(WhatsAppService::class);
+        $whatsapp->shouldReceive('listGroupsNaInstancia')->twice()->andReturn(['success' => true, 'groups' => [['jid' => '120363001@g.us', 'name' => 'Juventude+']]]);
+        $whatsapp->shouldReceive('enviarMensagemNaInstancia')->once()->andReturn(['success' => false, 'error' => 'Envio não permitido no grupo.']);
+        $this->actingAs($this->admin())->postJson(route('rifas.ranking-whatsapp.send', $rifa), $payload)->assertUnprocessable()->assertJsonPath('message', 'Envio não permitido no grupo.');
+        $whatsapp->shouldReceive('enviarMensagemNaInstancia')->once()->andThrow(new \Illuminate\Http\Client\ConnectionException('Timeout'));
+        $this->postJson(route('rifas.ranking-whatsapp.send', $rifa), $payload)->assertStatus(502)->assertJsonPath('message', 'O WhatsApp não confirmou o envio. Confira o histórico e o grupo antes de repetir.');
+    }
+
     private function department(): Department
     {
         return Department::create(['name' => 'Jovens', 'status' => 'ativo']);
@@ -621,6 +730,61 @@ class RifaDistributionTest extends TestCase
         $dados = ['instance_id' => 'instancia-a', 'message' => 'Aviso da rifa'];
         $this->postJson($url, $dados + ['member_id' => $fora->id])->assertNotFound();
         $this->postJson($url, $dados + ['member_id' => $vendedor->id])->assertOk()->assertJsonPath('success', true);
+    }
+
+    public function test_rifa_message_variables_are_listed_and_personalized_for_each_seller_with_only_their_cards(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 7)->setTime(10, 0));
+        $ana = $this->member(null, 'Ana Clara'); $bia = $this->member(null, 'Bia Silva');
+        $rifa = $this->rifa(null, ['vendedor_ids' => [$ana->id, $bia->id], 'pix_chave' => 'pix@example.test', 'pix_recebedor' => 'Titular', 'data_sorteio' => '2026-12-25']);
+        $other = $this->rifa(null, ['vendedor_ids' => [$ana->id], 'nome' => 'Outra rifa', 'quantidade_numeros' => 5]);
+        $other->cartelas()->update(['identificador' => 'Cartela de outra rifa']);
+        $whatsapp = $this->mock(WhatsAppService::class);
+        $whatsapp->shouldReceive('listInstances')->once()->andReturn([['id' => 'instancia-a', 'name' => 'Igreja', 'connected' => true, 'token' => 'segredo']]);
+        $template = 'Olá {nome} ({primeiro_nome})! {telefone}|{rifa}|{cartelas}|{quantidade_cartelas}|{valor_numero}|{data_sorteio}|{chave_pix}|{recebedor_pix}|{data}|{dia}';
+        foreach ([$ana, $bia] as $seller) {
+            $cards = $rifa->cartelas()->where('vendedor_id', $seller->id)->orderBy('id')->pluck('identificador');
+            $expected = 'Olá '.$seller->name.' ('.explode(' ', $seller->name)[0].')! '.$seller->phone.'|'.$rifa->nome.'|'.$cards->implode(', ').'|'.$cards->count().'|R$ 10,00|25/12/2026|pix@example.test|Titular|07/12/2026|07';
+            $whatsapp->shouldReceive('enviarMensagemNaInstancia')->once()->with('instancia-a', $seller->phone, $expected, 'rifa_message')->andReturn(['success' => true]);
+        }
+        $this->actingAs($this->admin());
+        $response = $this->get(route('rifas.sellers-message.create', $rifa))->assertOk()->assertSee('Variáveis disponíveis')->assertDontSee('segredo');
+        foreach (['{nome}', '{primeiro_nome}', '{telefone}', '{rifa}', '{cartelas}', '{quantidade_cartelas}', '{valor_numero}', '{data_sorteio}', '{chave_pix}', '{recebedor_pix}', '{data}', '{dia}'] as $variable) {
+            $response->assertSee('data-message-variable="'.$variable.'"', false);
+        }
+        foreach ([$ana, $bia] as $seller) {
+            $this->postJson(route('rifas.sellers-message.send', $rifa), ['member_id' => $seller->id, 'instance_id' => 'instancia-a', 'message' => $template])
+                ->assertOk()->assertJsonPath('success', true);
+        }
+        $this->travelBack();
+    }
+
+    public function test_rifa_message_variables_reject_unknown_tokens_and_oversized_expanded_messages_without_sending(): void
+    {
+        $seller = $this->member(null, 'Pessoa com nome comprido');
+        $rifa = $this->rifa(null, ['vendedor_ids' => [$seller->id]]);
+        $whatsapp = $this->mock(WhatsAppService::class);
+        $whatsapp->shouldNotReceive('enviarMensagemNaInstancia');
+        $this->actingAs($this->admin());
+        $url = route('rifas.sellers-message.send', $rifa);
+        $data = ['member_id' => $seller->id, 'instance_id' => 'instancia-a'];
+        foreach (['Olá {variavel_inexistente}', '{departamento}', str_repeat('a', 3990).'{nome}'] as $message) {
+            $this->postJson($url, $data + ['message' => $message])->assertUnprocessable()->assertJsonValidationErrors('message');
+        }
+    }
+
+    public function test_rifa_message_handles_missing_optional_data_and_does_not_interpret_tokens_in_member_names(): void
+    {
+        $seller = $this->member(null, 'Ana {rifa}');
+        $rifa = $this->rifa(null, ['nome' => 'Rifa de teste', 'vendedor_ids' => [$seller->id], 'status' => 'finalizada']);
+        $whatsapp = $this->mock(WhatsAppService::class);
+        $whatsapp->shouldReceive('enviarMensagemNaInstancia')->once()
+            ->with('instancia-a', $seller->phone, 'Ana {rifa}|Ana|Rifa de teste|A definir|||Nenhuma cartela atribuída|0', 'rifa_message')
+            ->andReturn(['success' => true]);
+        $this->actingAs($this->admin())->postJson(route('rifas.sellers-message.send', $rifa), [
+            'member_id' => $seller->id, 'instance_id' => 'instancia-a',
+            'message' => '{nome}|{primeiro_nome}|{rifa}|{data_sorteio}|{chave_pix}|{recebedor_pix}|{cartelas}|{quantidade_cartelas}',
+        ])->assertOk();
     }
 
     public function test_envio_individual_e_em_lote_usam_o_token_da_instancia_escolhida(): void

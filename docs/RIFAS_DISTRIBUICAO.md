@@ -38,6 +38,17 @@ limita a dez solicitações de envio por minuto por usuário.
 
 ### Enviar para todos os vendedores
 
+Na opção **Enviar WhatsApp aos vendedores** dos detalhes da rifa, a mensagem
+livre também aceita variáveis. Os botões abaixo do texto inserem a variável na
+posição do cursor. Estão disponíveis `{nome}`, `{primeiro_nome}`, `{telefone}`,
+`{data}`, `{dia}`, `{rifa}`, `{cartelas}`, `{quantidade_cartelas}`, `{valor_numero}`,
+`{data_sorteio}`, `{chave_pix}` e `{recebedor_pix}`. Cada mensagem é preenchida no
+servidor com os dados do destinatário e somente suas cartelas daquela rifa.
+Variáveis desconhecidas e mensagens que excedem 4.000 caracteres após o
+preenchimento são recusadas antes de enviar. Essa tela envia texto, sem anexos.
+A tela compartilhada de mensagens dos departamentos oferece as variáveis
+comuns do destinatário e `{departamento}`.
+
 Em **Ver cartelas**, use **Enviar cartelas para todos por WhatsApp**. É necessário
 ter chave PIX e nome do recebedor cadastrados. O botão considera todos os
 vendedores com cartelas atribuídas na rifa, inclusive em outras páginas ou fora
@@ -82,6 +93,25 @@ continua disponível para registrar as vendas dessas cartelas, enquanto estiver 
 
 Gerenciar a distribuição, acrescentar números e enviar cartelas exige permissão
 de edição/gestão da rifa. Visualizar ou baixar a cartela exige acesso à rifa.
+
+## Top 5 de vendas no grupo WhatsApp
+
+Nos detalhes da rifa ou em **Enviar WhatsApp aos vendedores**, use **Enviar Top 5
+ao grupo**. Confira a prévia, escolha a instância conectada e o grupo de destino.
+Os grupos são consultados na conta escolhida; um único grupo chamado
+**Juventude+** é selecionado automaticamente, sem disparar o envio. Grupos com
+nomes repetidos são diferenciados pelo identificador. Há busca e atualização da lista.
+
+O ranking considera até cinco vendedores com números **vendidos** naquela rifa,
+ordenados por quantidade e, nos empates, por nome e identificador. Reservas não
+contam. A mensagem contém o nome da rifa, nomes dos vendedores e quantidades,
+sem dados dos compradores. Uma alteração no ranking exige atualizar a prévia.
+
+O envio exige edição/gestão da rifa, confirmação do destino e usa o token da
+instância escolhida, sem mudar a instância ativa. O resultado fica no histórico
+de notificações com o tipo `rifa_ranking`. A conta conectada precisa participar
+do grupo e ter permissão para enviar mensagens. Não há agendamento ou envio
+automático, nem nova migração.
 
 ## Configuração da mensagem
 
