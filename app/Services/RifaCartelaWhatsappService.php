@@ -11,14 +11,14 @@ class RifaCartelaWhatsappService
 {
     public function __construct(private WhatsAppService $whatsapp, private RifaCartelaMensagemService $mensagens, private RifaCartelaImagemService $imagens) {}
 
-    public function enviar(Rifa $rifa, Member $vendedor, Collection $cartelas, string $tipoMensagem = 'padrao'): array
+    public function enviar(Rifa $rifa, Member $vendedor, Collection $cartelas, string $tipoMensagem = 'padrao', ?string $instanceId = null): array
     {
         if ($cartelas->isEmpty() || $cartelas->contains(fn ($c) => (int) $c->rifa_id !== (int) $rifa->id || (int) $c->vendedor_id !== (int) $vendedor->id)) {
             return ['success' => false, 'message' => 'Nenhuma cartela válida para este vendedor nesta rifa.'];
         }
         if (empty($vendedor->phone)) return ['success' => false, 'message' => 'O vendedor não possui telefone cadastrado.'];
         $legenda = $this->mensagens->gerar($rifa, $vendedor, $cartelas, $tipoMensagem);
-        if (!$this->whatsapp->isConfigurado()) return ['success' => false, 'message' => 'Configure a conexão WhatsApp antes de enviar as cartelas.'];
+        if ($instanceId === null && !$this->whatsapp->isConfigurado()) return ['success' => false, 'message' => 'Configure a conexão WhatsApp antes de enviar as cartelas.'];
         $path = null;
         try {
             if ($rifa->modelo_cartela) {
@@ -31,12 +31,15 @@ class RifaCartelaWhatsappService
 
                     $nome = 'rifa-'.$rifa->id.'-cartela-'.$cartela->id.'.png';
                     $arquivo = new \Illuminate\Http\UploadedFile($path, $nome, 'image/png', test: true);
-                    $resultado = $this->whatsapp->enviarMidiaArquivo($vendedor->phone, $arquivo, 'image', false, $nome, $enviadas === 0 ? $legenda : '');
+                    $legendaCartela = $enviadas === 0 ? $legenda : '';
+                    $resultado = $instanceId === null
+                        ? $this->whatsapp->enviarMidiaArquivo($vendedor->phone, $arquivo, 'image', false, $nome, $legendaCartela)
+                        : $this->whatsapp->enviarArquivoNaInstancia($instanceId, $vendedor->phone, $path, $nome, $legendaCartela, imagem: true);
                     unlink($path);
                     $path = null;
 
                     if (! ($resultado['success'] ?? false)) {
-                        return ['success' => false, 'message' => $enviadas.' cartela(s) enviada(s). O WhatsApp não confirmou a próxima imagem.'];
+                        return ['success' => false, 'message' => $enviadas.' cartela(s) enviada(s). '.($resultado['error'] ?? 'O WhatsApp não confirmou a próxima imagem.')];
                     }
 
                     $cartela->update(['whatsapp_enviado_em' => now()]);
@@ -53,8 +56,10 @@ class RifaCartelaWhatsappService
             if ($path === false) throw new \RuntimeException('Falha ao criar arquivo temporário da cartela.');
             $pdf = Pdf::loadView('rifas.cartelas.pdf', compact('rifa', 'cartela', 'cartelas'))->setPaper('a4');
             if (file_put_contents($path, $pdf->output()) === false) throw new \RuntimeException('Falha ao gravar cartela temporária.');
-            $result = $this->whatsapp->enviarDocumentoArquivo($vendedor->phone, $path, $fileName, $legenda);
-            if (!($result['success'] ?? false)) return ['success' => false, 'message' => 'O WhatsApp não confirmou o envio. Confira a conexão antes de reenviar.'];
+            $result = $instanceId === null
+                ? $this->whatsapp->enviarDocumentoArquivo($vendedor->phone, $path, $fileName, $legenda)
+                : $this->whatsapp->enviarArquivoNaInstancia($instanceId, $vendedor->phone, $path, $fileName, $legenda, imagem: false);
+            if (!($result['success'] ?? false)) return ['success' => false, 'message' => $result['error'] ?? 'O WhatsApp não confirmou o envio. Confira a conexão antes de reenviar.'];
             $rifa->cartelas()->whereIn('id', $cartelas->modelKeys())->update(['whatsapp_enviado_em' => now()]);
             return ['success' => true, 'message' => 'Cartelas enviadas ao WhatsApp de '.$vendedor->name.'.'];
         } catch (\Throwable $e) {

@@ -72,6 +72,7 @@
                                 <form method="POST" action="{{ route('rifas.cartelas.whatsapp', [$rifa, $cartela]) }}" class="js-rifa-cartela-whatsapp">
                                     @csrf
                                     <input type="hidden" name="mensagem_tipo" value="padrao">
+                                    <input type="hidden" name="instancia_id">
                                     <button type="submit" class="btn btn-sm btn-success">{{ $cartela->whatsapp_enviado_em ? 'Reenviar por WhatsApp' : 'Enviar por WhatsApp' }}</button>
                                 </form>
                             @else

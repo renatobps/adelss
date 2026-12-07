@@ -99,9 +99,22 @@ class CartelaController extends Controller
         if (!$cartela->vendedor || empty($cartela->vendedor->phone)) {
             return back()->with('error', 'Atribua um vendedor com telefone cadastrado a esta cartela.');
         }
-        $dados = $request->validate(['mensagem_tipo' => ['nullable', 'string', 'in:padrao,cadastrada']]);
-        $result = $service->enviar($rifa, $cartela->vendedor, new \Illuminate\Database\Eloquent\Collection([$cartela]), $dados['mensagem_tipo'] ?? 'padrao');
+        $dados = $request->validate(['mensagem_tipo' => ['nullable', 'string', 'in:padrao,cadastrada'], 'instancia_id' => ['nullable', 'string', 'max:128']]);
+        $result = $service->enviar($rifa, $cartela->vendedor, new \Illuminate\Database\Eloquent\Collection([$cartela]), $dados['mensagem_tipo'] ?? 'padrao', $dados['instancia_id'] ?? null);
         return back()->with($result['success'] ? 'success' : 'error', $result['message']);
+    }
+
+    public function instancias(Rifa $rifa, \App\Services\WhatsAppService $whatsApp): \Illuminate\Http\JsonResponse
+    {
+        $this->authorize('update', $rifa);
+
+        $instancias = collect($whatsApp->listInstances())
+            ->filter(fn (array $instancia): bool => filled($instancia['id'] ?? null)
+                && !empty($instancia['connected']) && filled($instancia['token'] ?? null))
+            ->map(fn (array $instancia): array => ['id' => $instancia['id'], 'nome' => $instancia['name']])
+            ->values();
+
+        return response()->json(['instancias' => $instancias])->header('Cache-Control', 'no-store, private');
     }
 
     public function destinatarios(Rifa $rifa): \Illuminate\Http\JsonResponse
@@ -130,8 +143,8 @@ class CartelaController extends Controller
         }
         $cartelas = $rifa->cartelas()->where('vendedor_id', $vendedor->id)->orderBy('id')->get();
         abort_if($cartelas->isEmpty(), 404);
-        $dados = $request->validate(['mensagem_tipo' => ['nullable', 'string', 'in:padrao,cadastrada']]);
-        $result = $service->enviar($rifa, $vendedor, $cartelas, $dados['mensagem_tipo'] ?? 'padrao');
+        $dados = $request->validate(['mensagem_tipo' => ['nullable', 'string', 'in:padrao,cadastrada'], 'instancia_id' => ['nullable', 'string', 'max:128']]);
+        $result = $service->enviar($rifa, $vendedor, $cartelas, $dados['mensagem_tipo'] ?? 'padrao', $dados['instancia_id'] ?? null);
         return response()->json($result, $result['success'] ? 200 : 422);
     }
 

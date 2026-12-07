@@ -527,6 +527,31 @@ class WhatsAppService
         ]);
     }
 
+    public function enviarArquivoNaInstancia(string $instanceId, string $numero, string $path, string $nome, string $legenda, bool $imagem): array
+    {
+        $instancia = $this->findInstanceById($instanceId);
+        $token = trim((string) ($instancia['token'] ?? ''));
+
+        if ($this->apiUrl === '' || empty($instancia['connected']) || $token === '') {
+            return ['success' => false, 'error' => 'A instância selecionada está indisponível, desconectada ou sem token de envio.'];
+        }
+
+        $conteudo = file_get_contents($path);
+        if ($conteudo === false) {
+            return ['success' => false, 'error' => 'Não foi possível ler a cartela para envio.'];
+        }
+
+        return $this->enviarMidiaBase64(
+            $numero,
+            base64_encode($conteudo),
+            $imagem ? 'image' : 'document',
+            $imagem ? 'image/png' : 'application/pdf',
+            $nome,
+            $legenda,
+            ['apikey' => $token, 'instanceId' => $instanceId],
+        );
+    }
+
     /** Send through one explicit instance without changing the application's active instance. */
     public function enviarMensagemNaInstancia(string $instanceId, string $numero, string $mensagem): array
     {
@@ -986,9 +1011,10 @@ class WhatsAppService
         string $tipo,
         string $mime,
         string $fileName,
-        string $legenda = ''
+        string $legenda = '',
+        ?array $headers = null,
     ): array {
-        if (!$this->isConfigurado()) {
+        if ($headers === null && !$this->isConfigurado()) {
             return $this->finalizarEnvio($numero, $legenda !== '' ? $legenda : '[Mídia: '.$tipo.']', [
                 'success' => false,
                 'error' => 'Configure WHATSAPP_API_URL, WHATSAPP_API_KEY e selecione uma instância ativa em Notificações > Configuração WPP.',
@@ -1022,7 +1048,9 @@ class WhatsAppService
             $payload['mimetype'] = $mime;
         }
 
-        $res = $this->postJson('send/media', $payload);
+        $res = $headers === null
+            ? $this->postJson('send/media', $payload)
+            : Http::withHeaders($headers)->asJson()->timeout(config('whatsapp.timeout', 120))->post($this->buildUrl('send/media'), $payload);
         $body = $res->json() ?? [];
 
         if ($this->isSuccessfulResponse($res, $body)) {
@@ -1038,7 +1066,8 @@ class WhatsAppService
                 $tipo,
                 $mime,
                 $fileName,
-                $legenda
+                $legenda,
+                $headers,
             );
             if ($fallback['success'] ?? false) {
                 return $this->finalizarEnvio($destinatario, $legenda !== '' ? $legenda : '[Mídia: '.$tipo.']', $fallback, $tipo);
@@ -1084,7 +1113,8 @@ class WhatsAppService
         string $tipo,
         string $mime,
         string $fileName,
-        string $legenda = ''
+        string $legenda = '',
+        ?array $headers = null,
     ): array {
         $fileName = $fileName !== '' ? $fileName : 'arquivo';
 
@@ -1101,7 +1131,7 @@ class WhatsAppService
                 $fields['mimetype'] = $mime;
             }
 
-            $headers = $this->getApiHeaders();
+            $headers ??= $this->getApiHeaders();
             unset($headers['Content-Type']); // multipart define o boundary
 
             $res = Http::withHeaders($headers)

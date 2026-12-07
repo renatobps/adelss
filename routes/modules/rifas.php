@@ -29,6 +29,7 @@ Route::prefix('rifas')->name('rifas.')->middleware('module.access:rifas')->group
     Route::get('{rifa}/cartelas', [RifaCartelaController::class, 'index'])->name('cartelas.index');
     Route::get('{rifa}/cartelas/imprimir', [RifaCartelaController::class, 'imprimir'])->name('cartelas.imprimir');
     Route::post('{rifa}/cartelas/distribuir', [RifaCartelaController::class, 'distribuir'])->name('cartelas.distribuir');
+    Route::get('{rifa}/cartelas/instancias', [RifaCartelaController::class, 'instancias'])->name('cartelas.instancias');
     Route::get('{rifa}/cartelas/destinatarios', [RifaCartelaController::class, 'destinatarios'])->name('cartelas.destinatarios');
     Route::post('{rifa}/cartelas/vendedor/{vendedor}/whatsapp', [RifaCartelaController::class, 'whatsappVendedor'])->middleware('throttle:120,1')->name('cartelas.whatsapp-vendedor');
     Route::get('{rifa}/cartelas/{cartela}/pdf', [RifaCartelaController::class, 'pdf'])->name('cartelas.pdf');

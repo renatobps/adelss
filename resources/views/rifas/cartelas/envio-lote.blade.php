@@ -54,7 +54,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         var sendResponse = await fetch(person.url, {
                             method: 'POST', credentials: 'same-origin', redirect: 'error',
                             headers: {'Accept': 'application/json', 'X-CSRF-TOKEN': button.dataset.csrf},
-                            body: new URLSearchParams({mensagem_tipo: messageType})
+                            body: new URLSearchParams(messageType)
                         });
                         var result = await sendResponse.json();
                         if (!sendResponse.ok || !result.success) throw new Error(result.message || 'Envio não confirmado.');

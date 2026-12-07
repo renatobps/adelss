@@ -598,6 +598,45 @@ class RifaDistributionTest extends TestCase
         $this->assertFileDoesNotExist($path); Http::assertNothingSent();
     }
 
+    public function test_envio_individual_e_em_lote_usam_o_token_da_instancia_escolhida(): void
+    {
+        Storage::fake('local');
+        config(['whatsapp.api_url' => 'https://whatsapp.example.test', 'whatsapp.api_key' => 'token-global', 'whatsapp.instance_id' => 'instancia-padrao']);
+        Http::fake([
+            'whatsapp.example.test/instance/all' => Http::response(['data' => [
+                ['id' => 'instancia-escolhida', 'name' => 'Igreja', 'connected' => true, 'token' => 'token-da-igreja'],
+                ['id' => 'offline', 'name' => 'Offline', 'connected' => false, 'token' => 'token-offline'],
+            ]]),
+            'whatsapp.example.test/send/media' => Http::response(['success' => true]),
+        ]);
+
+        $departamento = $this->department();
+        $vendedor = $this->member($departamento, 'Vendedor');
+        $rifa = $this->rifa($departamento, [
+            'quantidade_numeros' => 5, 'pix_chave' => 'pix@example.test', 'pix_recebedor' => 'Titular',
+            'modelo_cartela' => UploadedFile::fake()->image('arte.png', 580, 1043),
+        ]);
+        $cartela = $rifa->cartelas()->firstOrFail();
+
+        $this->actingAs($this->admin())->getJson(route('rifas.cartelas.instancias', $rifa))
+            ->assertExactJson(['instancias' => [['id' => 'instancia-escolhida', 'nome' => 'Igreja']]]);
+
+        $dados = ['instancia_id' => 'instancia-escolhida', 'mensagem_tipo' => 'padrao'];
+        $this->post(route('rifas.cartelas.whatsapp', [$rifa, $cartela]), $dados)->assertSessionHas('success');
+        $this->postJson(route('rifas.cartelas.whatsapp-vendedor', [$rifa, $vendedor]), $dados)
+            ->assertOk()->assertJsonPath('success', true);
+        $this->postJson(route('rifas.cartelas.whatsapp-vendedor', [$rifa, $vendedor]), ['instancia_id' => 'offline'])
+            ->assertStatus(422)->assertJsonPath('success', false);
+
+        $envios = Http::recorded(fn ($request) => str_ends_with($request->url(), '/send/media'));
+        $this->assertCount(2, $envios);
+        foreach ($envios as [$request]) {
+            $this->assertTrue($request->hasHeader('apikey', 'token-da-igreja'));
+            $this->assertTrue($request->hasHeader('instanceId', 'instancia-escolhida'));
+            $this->assertSame('image', $request['type']);
+        }
+    }
+
     public function test_bulk_send_requires_pix_and_cannot_access_seller_cards_from_another_rifa(): void
     {
         $department = $this->department(); $ana = $this->member($department, 'Ana'); $rifa = $this->rifa($department);
