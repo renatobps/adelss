@@ -95,6 +95,12 @@ class MidiaRouteAuthorizer
                 : $denyAccess('Acesso negado. Sem permissão para gerenciar pastas.');
         }
 
+        if (str_starts_with($route, 'midia.documentos.')) {
+            return $user->hasPermission('midia.arquivos.upload')
+                ? null
+                : $denyAccess('Acesso negado. Sem permissão para emitir documentos de Mídia.');
+        }
+
         if ($route === 'midia.upload') {
             return $user->hasPermission('midia.arquivos.upload')
                 ? null

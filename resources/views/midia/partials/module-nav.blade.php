@@ -2,6 +2,7 @@
     $user = Auth::user();
     $isAdmin = $user?->is_admin ?? false;
     $canFiles = $isAdmin || $user?->hasPermission('midia.arquivos.view');
+    $canDocuments = $isAdmin || $user?->hasPermission('midia.arquivos.upload');
     $canIg = $isAdmin || $user?->hasPermission('midia.instagram.view') || $user?->hasPermission('midia.whatsapp.schedule');
     $canSettings = $isAdmin
         || $user?->hasPermission('midia.configuracoes.manage')
@@ -38,6 +39,12 @@
             'url' => route('midia.formularios.index'),
             'active' => request()->routeIs('midia.formularios.*'),
         ] : null,
+        $canDocuments ? [
+            'label' => 'Documentos',
+            'icon' => 'bx bx-file',
+            'url' => route('midia.documentos.index'),
+            'active' => request()->routeIs('midia.documentos.*'),
+        ] : null,
         $canSettings ? [
             'label' => 'Configurações',
             'icon' => 'bx bx-cog',
@@ -53,7 +60,7 @@
 
 @include('partials.module-nav', [
     'title' => 'Mídia',
-    'subtitle' => 'Arquivos, publicações, formulários e configurações',
+    'subtitle' => 'Arquivos, publicações, formulários, documentos e configurações',
     'items' => $items,
-    'columns' => 4,
+    'columns' => 5,
 ])

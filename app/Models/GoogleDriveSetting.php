@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -36,6 +37,13 @@ class GoogleDriveSetting extends Model
 
     public function isConnected(): bool
     {
-        return filled($this->refresh_token) || filled($this->access_token);
+        try {
+            $refreshToken = $this->refresh_token;
+            $accessToken = $this->access_token;
+        } catch (DecryptException) {
+            return false;
+        }
+
+        return filled($refreshToken) || filled($accessToken);
     }
 }

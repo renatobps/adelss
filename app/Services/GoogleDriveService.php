@@ -108,7 +108,7 @@ class GoogleDriveService
         $settings->fill([
             'connected_account_email' => $userInfo->email ?? null,
             'access_token' => $token['access_token'] ?? null,
-            'refresh_token' => $token['refresh_token'] ?? $settings->refresh_token,
+            'refresh_token' => $token['refresh_token'] ?? ($settings->isConnected() ? $settings->refresh_token : null),
             'token_expires_at' => now()->addSeconds((int) ($token['expires_in'] ?? 3600)),
             'connected_by' => Auth::id(),
             'connected_at' => now(),

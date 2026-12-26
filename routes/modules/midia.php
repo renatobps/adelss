@@ -5,6 +5,7 @@ use App\Http\Controllers\Midia\InstagramAuthController;
 use App\Http\Controllers\Midia\MediaController;
 use App\Http\Controllers\Midia\MediaFormController;
 use App\Http\Controllers\Midia\MediaFormResponseController;
+use App\Http\Controllers\Midia\PresentationCertificateController;
 use App\Http\Controllers\Midia\ScheduledPostController;
 use Illuminate\Support\Facades\Route;
 
@@ -18,6 +19,12 @@ Route::prefix('midia')->name('midia.')->middleware('module.access:midia')->group
     Route::post('instagram/disconnect', [InstagramAuthController::class, 'disconnect'])->name('instagram.disconnect');
 
     Route::get('configuracoes', [MediaController::class, 'settings'])->name('settings');
+
+    Route::get('documentos', [PresentationCertificateController::class, 'create'])->name('documentos.index');
+    Route::post('documentos/certificado-apresentacao/previa', [PresentationCertificateController::class, 'preview'])
+        ->name('documentos.certificado.preview');
+    Route::post('documentos/certificado-apresentacao', [PresentationCertificateController::class, 'download'])
+        ->name('documentos.certificado.download');
 
     Route::get('instagram/publicacoes', [ScheduledPostController::class, 'index'])->name('instagram.posts.index');
     Route::get('instagram/publicacoes/criar', [ScheduledPostController::class, 'create'])->name('instagram.posts.create');
