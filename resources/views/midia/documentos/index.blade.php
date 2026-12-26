@@ -9,6 +9,11 @@
 @endsection
 
 @section('content')
+    <div class="d-flex justify-content-end mb-3">
+        <a href="{{ route('midia.documentos.certificados.history') }}" class="btn btn-outline-primary">
+            <i class="bx bx-history" aria-hidden="true"></i> Certificados emitidos
+        </a>
+    </div>
     <div class="row g-3 align-items-start">
     <div class="col-12 col-xl-5">
     <section class="card">

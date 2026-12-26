@@ -21,6 +21,10 @@ Route::prefix('midia')->name('midia.')->middleware('module.access:midia')->group
     Route::get('configuracoes', [MediaController::class, 'settings'])->name('settings');
 
     Route::get('documentos', [PresentationCertificateController::class, 'create'])->name('documentos.index');
+    Route::get('documentos/certificados', [PresentationCertificateController::class, 'history'])
+        ->name('documentos.certificados.history');
+    Route::get('documentos/certificados/{certificate}/segunda-via/{format}', [PresentationCertificateController::class, 'reissue'])
+        ->whereNumber('certificate')->whereIn('format', ['pdf', 'png'])->name('documentos.certificados.reissue');
     Route::post('documentos/certificado-apresentacao/previa', [PresentationCertificateController::class, 'preview'])
         ->name('documentos.certificado.preview');
     Route::post('documentos/certificado-apresentacao', [PresentationCertificateController::class, 'download'])

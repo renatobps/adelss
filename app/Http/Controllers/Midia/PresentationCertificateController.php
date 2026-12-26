@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Midia;
 
 use App\Http\Controllers\Controller;
+use App\Models\PresentationCertificate;
 use App\Services\PresentationCertificateRenderer;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -30,15 +31,54 @@ class PresentationCertificateController extends Controller
             'format' => 'formato',
         ]);
 
-        $png = $renderer->render($data);
-        $filename = 'certificado-de-apresentacao.' . $data['format'];
-        $contentType = 'image/png';
-        $content = $png;
+        $format = $data['format'];
+        unset($data['format']);
+        $data['mother_name'] = $data['mother_name'] ?? null;
+        $data['father_name'] = $data['father_name'] ?? null;
+        ksort($data);
+        $fingerprint = hash('sha256', json_encode($data, JSON_THROW_ON_ERROR));
+        $certificate = PresentationCertificate::where('fingerprint', $fingerprint)->first();
+        if (! $certificate) {
+            $certificate = PresentationCertificate::firstOrCreate(['fingerprint' => $fingerprint], [
+                'baby_name' => $data['baby_name'],
+                'birth_date' => $data['birth_date'],
+                'presentation_date' => $data['presentation_date'],
+                'png_base64' => base64_encode($renderer->render($data)),
+            ]);
+        }
 
-        if ($data['format'] === 'pdf') {
+        return $this->certificateResponse($certificate, $format);
+    }
+
+    public function history(Request $request)
+    {
+        $data = $request->validate(['q' => ['nullable', 'string', 'max:120']]);
+        $search = $data['q'] ?? '';
+        $certificates = PresentationCertificate::query()
+            ->select(['id', 'baby_name', 'birth_date', 'presentation_date', 'created_at'])
+            ->when($search !== '', fn ($query) => $query->where('baby_name', 'like', '%' . $search . '%'))
+            ->latest('id')
+            ->paginate(15)
+            ->withQueryString();
+
+        return view('midia.documentos.history', compact('certificates', 'search'));
+    }
+
+    public function reissue(PresentationCertificate $certificate, string $format)
+    {
+        return $this->certificateResponse($certificate, $format);
+    }
+
+    private function certificateResponse(PresentationCertificate $certificate, string $format)
+    {
+        $filename = "certificado-de-apresentacao-{$certificate->id}.{$format}";
+        $contentType = 'image/png';
+        $content = base64_decode($certificate->png_base64, true);
+
+        if ($format === 'pdf') {
             $width = 842;
             $height = $width * PresentationCertificateRenderer::HEIGHT / PresentationCertificateRenderer::WIDTH;
-            $image = 'data:image/png;base64,' . base64_encode($png);
+            $image = 'data:image/png;base64,' . $certificate->png_base64;
             $content = Pdf::loadView('midia.documentos.certificate-pdf', compact('image', 'width', 'height'))
                 ->setPaper([0, 0, $width, $height])
                 ->output();
