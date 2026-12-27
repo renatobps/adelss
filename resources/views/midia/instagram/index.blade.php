@@ -1,11 +1,11 @@
 @extends('layouts.porto')
 
-@section('title', 'Publicações Instagram')
-@section('page-title', 'Publicações Instagram')
+@section('title', 'Agendamentos por departamento')
+@section('page-title', 'Agendamentos por departamento')
 
 @section('breadcrumbs')
     <li><a href="{{ route('midia.index') }}">Mídia</a></li>
-    <li><span>Instagram</span></li>
+    <li><span>Agendamentos</span></li>
 @endsection
 
 @section('content')
@@ -28,7 +28,15 @@
 @endif
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <nav class="nav nav-pills flex-wrap gap-1 w-100 mb-2" aria-label="Agendamentos por departamento">
+        @foreach(['midia' => 'Mídia'] + $departments->all() as $key => $label)
+            <a class="nav-link {{ (string) $key === $department ? 'active' : '' }}"
+               @if((string) $key === $department) aria-current="page" @endif
+               href="{{ route('midia.instagram.posts.index', ['department' => $key, 'status' => $filters['status']]) }}">{{ $label }}</a>
+        @endforeach
+    </nav>
     <form method="GET" class="d-flex gap-2">
+        <input type="hidden" name="department" value="{{ $department }}">
         <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
             <option value="">Todos os status</option>
             @foreach(\App\Models\ScheduledPost::STATUSES as $key => $label)
@@ -46,7 +54,7 @@
             </button>
         </div>
         @if(auth()->user()->can('midia.instagram.schedule') || auth()->user()->can('midia.whatsapp.schedule'))
-            <a href="{{ route('midia.instagram.posts.create') }}" class="btn btn-primary btn-sm">
+            <a href="{{ route('midia.instagram.posts.create', ['department' => $department]) }}" class="btn btn-primary btn-sm">
                 <i class="bx bx-plus"></i> Agendar publicação
             </a>
         @endif
@@ -59,7 +67,7 @@
             <div class="midia-ig-empty-icon mb-3"><i class="bx bx-calendar-event"></i></div>
             <p class="text-muted mb-3">Nenhuma publicação agendada.</p>
             @if(auth()->user()->can('midia.instagram.schedule') || auth()->user()->can('midia.whatsapp.schedule'))
-                <a href="{{ route('midia.instagram.posts.create') }}" class="btn btn-primary btn-sm">
+                <a href="{{ route('midia.instagram.posts.create', ['department' => $department]) }}" class="btn btn-primary btn-sm">
                     <i class="bx bx-plus"></i> Agendar publicação
                 </a>
             @endif

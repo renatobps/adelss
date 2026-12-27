@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Midia;
 
 use App\Http\Controllers\Controller;
+use App\Models\Department;
 use App\Models\InstagramSetting;
 use App\Models\MediaFile;
 use App\Models\ScheduledPost;
@@ -19,7 +20,12 @@ class ScheduledPostController extends Controller
 {
     public function index(Request $request)
     {
+        $departments = $this->departments(includeHistory: true);
+        $department = $request->query('department', 'midia');
+        abort_unless(is_string($department) && ($department === 'midia' || $departments->has($department)), 404);
+
         $query = ScheduledPost::query()
+            ->where('department_id', $department === 'midia' ? null : $department)
             ->with(['mediaFile', 'creator:id,name', 'destinations'])
             ->latest('scheduled_for');
 
@@ -30,11 +36,27 @@ class ScheduledPostController extends Controller
         }
 
         return view('midia.instagram.index', [
+            'departments' => $departments,
+            'department' => $department,
             'posts' => $query->paginate(20)->withQueryString(),
             'instagramConnected' => InstagramSetting::current()->isConnected(),
             'instagram' => InstagramSetting::current(),
             'filters' => ['status' => $request->input('status', '')],
         ]);
+    }
+
+    private function departments(bool $includeHistory = false): \Illuminate\Support\Collection
+    {
+        $query = Department::active();
+        if ($includeHistory) {
+            $query->withTrashed()->whereNull('deleted_at')
+                ->orWhereIn('id', ScheduledPost::select('department_id')->whereNotNull('department_id'));
+        }
+
+        // Mídia é a aba padrão mesmo quando há um departamento com esse nome.
+        return $query->orderBy('name')->get(['id', 'name'])
+            ->reject(fn ($item) => in_array(mb_strtolower(trim($item->name)), ['mídia', 'midia'], true))
+            ->pluck('name', 'id');
     }
 
     public function create()
@@ -46,6 +68,7 @@ class ScheduledPostController extends Controller
             : null;
 
         return view('midia.instagram.form', [
+            'departments' => $this->departments(),
             'post' => null,
             'selectedMediaFile' => $selectedMediaFile,
             'instagramConnected' => InstagramSetting::current()->isConnected(),
@@ -63,6 +86,7 @@ class ScheduledPostController extends Controller
         $canWa = $user?->is_admin || $user?->hasPermission('midia.whatsapp.schedule');
 
         $validated = $request->validate([
+            'department_id' => ['nullable', 'integer', Rule::in($this->departments()->keys()->all())],
             'media_file_id' => 'nullable|exists:media_files,id',
             'media' => 'nullable|file|mimes:jpg,jpeg,png,webp,gif,mp4,mov,m4v|max:102400',
             'caption' => 'nullable|string|max:2200',
@@ -149,6 +173,7 @@ class ScheduledPostController extends Controller
         ) {
             $post = ScheduledPost::create([
                 'media_file_id' => $validated['media_file_id'] ?? null,
+                'department_id' => $validated['department_id'] ?? null,
                 'image_path' => $imagePath,
                 'caption' => $validated['caption'] ?? '',
                 'event_name' => filled($validated['event_name'] ?? null)
@@ -191,7 +216,7 @@ class ScheduledPostController extends Controller
         });
 
         return redirect()
-            ->route('midia.instagram.posts.index')
+            ->route('midia.instagram.posts.index', ['department' => $validated['department_id'] ?? 'midia'])
             ->with('success', 'Publicação agendada com sucesso.');
     }
 

@@ -29,6 +29,7 @@ class ScheduledPost extends Model
     public const KIND_VIDEO = 'video';
 
     protected $fillable = [
+        'department_id',
         'media_file_id',
         'image_path',
         'caption',
@@ -42,6 +43,11 @@ class ScheduledPost extends Model
     protected $casts = [
         'scheduled_for' => 'datetime',
     ];
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class)->withTrashed();
+    }
 
     public function mediaFile(): BelongsTo
     {

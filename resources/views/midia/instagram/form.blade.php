@@ -1,7 +1,7 @@
 @extends('layouts.porto')
 
 @section('title', 'Agendar publicação')
-@section('page-title', 'Agendar publicação Instagram')
+@section('page-title', 'Agendar publicação')
 
 @section('breadcrumbs')
     <li><a href="{{ route('midia.index') }}">Mídia</a></li>
@@ -156,6 +156,16 @@
                     <div class="alert alert-info mb-0 py-2 small">
                         Stories somem automaticamente do Instagram após 24h — nenhuma ação adicional necessária.
                     </div>
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label" for="department_id">Departamento</label>
+                    <select class="form-select" id="department_id" name="department_id">
+                        <option value="">Mídia</option>
+                        @foreach($departments as $id => $name)
+                            <option value="{{ $id }}" @selected((string) old('department_id', request('department')) === (string) $id)>{{ $name }}</option>
+                        @endforeach
+                    </select>
                 </div>
 
                 <div class="col-md-6">
